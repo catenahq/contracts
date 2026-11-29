@@ -33,6 +33,7 @@
     "selfupdate_state": "/var/lib/catena/selfupdate.state",
     "stack_update_log": "/var/lib/catena/stack-update.log",
     "engine_upgrade_state": "/var/lib/catena/engine-upgrade.state",
+    "update_mode": "/var/lib/catena/update/mode",
     "restic_home": "/var/lib/catena/restic-home",
     "restic_cache": "/var/lib/catena/restic-cache",
     "backup_held": "/var/lib/catena/backup-held.json",
