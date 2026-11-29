@@ -1,6 +1,5 @@
 {
   "reserved_capabilities": {
-    "beszel": { "provider": "beszel", "readers": [] },
     "beszelgate": { "provider": "beszel", "readers": [] }
   },
   "alert_intake_sources": { "resources": "beszel" },
@@ -10,7 +9,6 @@
       "services": {
         "app": {
           "networks": {
-            "catena-beszel": ["beszel-hub"],
             "catena-beszelgate": ["beszel-hub"],
             "catena-alerts": []
           },
@@ -51,7 +49,7 @@
         "UPDATE_LEVEL"
       ],
       "secrets": ["alert_intake_token_resources", "beszel_oidc_client_secret", "smtp_password"],
-      "provides": { "beszel": ["url"], "beszelgate": ["url"] },
+      "provides": { "beszelgate": ["url"] },
       "reads": []
     }
   }
