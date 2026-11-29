@@ -494,6 +494,64 @@ No scan job receives `CATENA_EE_READ_TOKEN`.
 `go build`: `sha` checks catenahq/scanctl out under `.scanctl-src`, `self:
 'true'` builds `ws/scanctl`. Go comes from the go.mod of the tree it builds.
 
+## Workflow policy
+
+A pull request cannot change how CI runs without it showing. The reusable
+workflow `.github/workflows/policy.yml` is called from each repository's thin
+`ci.yml` on `pull_request_target` (opened, synchronize, reopened, edited). It
+runs from the default branch, reads the pull request's changed files through
+the API as data with `scripts/workflow-policy.mjs`, and never checks out or
+executes them. The result is the commit status `workflow policy`, posted by a
+dedicated policy App whose key lives in the environment `workflow-policy`,
+limited to `main`. The ruleset requires `workflow policy` with that App's
+`integration_id`, so a status of the same name from `GITHUB_TOKEN` or the CI
+App does not satisfy it.
+
+Rules, over the changed `.github/workflows/*.yml` files and `.github/catenahq.lock`:
+
+- every `uses:` outside the repository is pinned by a 40-character SHA with a
+  version comment;
+- every first-party SHA (owner `catenahq`), and every line of the lock, is an
+  ancestor of that repository's `main` (compare API), so only merged code runs;
+- no `secrets: inherit`, and every secret name is in `scripts/workflow-policy.json`;
+- every job has a `permissions:` mapping no wider than its entry in
+  `scripts/workflow-policy.json` (`<file>:<job>`, else `*`);
+- no `pull_request_target` workflow checks out, calls from the pull request tree,
+  or reads the pull request head;
+- every job in `required` that a file with a `gate` job holds is in `gate`'s
+  `needs`, with no `continue-on-error` and no `if:` outside `skipAllowed`;
+- no job yields the name `ci / gate` but the call of `pr.yml` in `ci.yml`;
+- a changed path that CI executes (actions, workflows, scripts, `ci/`, `build/`,
+  lock files) is listed in the summary.
+
+A YAML file that does not parse, a malformed lock line, and a compare that
+fails are findings. `zizmor`, pinned in the lock of the workflow that runs it,
+checks the same files. Test with `node scripts/workflow-policy.test.mjs`.
+
+### CODEOWNERS
+
+`.github/CODEOWNERS` requests the owner's review of the paths that decide what
+CI runs. No review is required: the pinned `workflow policy` check is the
+enforced gate. Every repository covers `.github/**` and `ci/**`; the list per
+repository adds:
+
+| Repository | Also covers |
+| --- | --- |
+| contracts | `.github/actions/**`, `scripts/**`, `.github/catenahq.lock` |
+| catena-templates | `build/**`, `lib/**`, `.github/catenahq.lock` |
+| every other repository | `.github/catenahq.lock` where it has one |
+
+### Secrets
+
+PR jobs hold no secret that publishes. Publish and tag jobs read theirs from
+GitHub environments limited to `main`, `release` and tags; the dispatch of an
+app runs as a `workflow_run` of `ci` from the default branch; PR scans pull
+anonymously through the registry mirror; the private-sibling read token is held
+only by the fetch job of `pr.yml`, which runs no pull request code and hands a
+bundle on; website PR builds run without the Polar token. `gh api
+repos/catenahq/<repo>/environments` lists each environment with its branch
+rule.
+
 ## How to change a contract
 
 1. Update the artifact (e.g. `pricing/tiers.json`) and run this repo's
