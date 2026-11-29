@@ -1,0 +1,17 @@
+{
+  "owner": "catenahq",
+  "secrets": ["AIDEVOPS_READ_TOKEN", "CATENA_EE_READ_TOKEN", "DOCKERHUB_USERNAME", "DOCKERHUB_TOKEN"],
+  "required": ["plan", "check", "scan", "scan-daily"],
+  "gateFile": "pr.yml",
+  "skipAllowed": ["pr.yml:check", "pr.yml:scan", "pr.yml:scan-daily"],
+  "permissions": {
+    "*": {"contents": "read"},
+    "ci.yml:ci": {"contents": "read", "actions": "read", "pull-requests": "write", "security-events": "write", "issues": "write"},
+    "pr.yml:plan": {"contents": "read", "actions": "read"},
+    "pr.yml:check": {"contents": "read", "actions": "read"},
+    "pr.yml:scan": {"contents": "read", "security-events": "write", "pull-requests": "write", "issues": "write"},
+    "pr.yml:scan-daily": {"contents": "read", "security-events": "write", "pull-requests": "write", "issues": "write"},
+    "pr.yml:gate": {"contents": "read"},
+    "policy.yml:policy": {"contents": "read", "pull-requests": "read"}
+  }
+}
