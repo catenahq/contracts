@@ -3,20 +3,14 @@
 # an empty line for the sibling's default branch. Exits non-zero when the
 # sibling cannot be read or the lock file is wrong.
 #
-# Without a lock file the first candidate branch the sibling has wins: the
-# BRANCH input; else on a pull request the head then the base branch; else the
-# branch the run is on. A candidate from the run's own context that is the
-# run's default branch ends the search with the sibling's default branch, so a
-# run on a default branch pairs with each neighbour's default branch. The
-# BRANCH input is taken as given.
-#
-# With a lock file (the consumer's .github/catenahq.lock, one line per sibling:
+# The consumer's lock file (.github/catenahq.lock, one line per sibling:
 # "<owner/name> <40-hex sha> # <branch>"; blank lines and lines starting with
-# "#" are ignored) the same-named branch of the run's own context wins when the
-# sibling has it, else the lock's commit; the base branch and the default
-# branch do not apply. A lock without a line for the sibling, or with a
-# malformed line, fails. TIP=true ignores the lock and gives the sibling's
-# default branch.
+# "#" are ignored) decides: the same-named branch of the run's own context wins
+# when the sibling has it (the BRANCH input in place of the run's own), else the
+# lock's commit. The base branch and the default branch do not apply. A missing
+# lock file, a lock without a line for the sibling, or a malformed line fails.
+# TIP=true ignores the lock and gives the sibling's default branch (an empty
+# ref).
 #
 # Input (environment):
 #   REPOSITORY  owner/name of the sibling
@@ -31,7 +25,11 @@ set -euo pipefail
 lock="${LOCK:-${GITHUB_WORKSPACE:-.}/.github/catenahq.lock}"
 lock_sha=""
 use_lock=0
-if [ "${TIP:-false}" != true ] && [ -f "$lock" ]; then
+if [ "${TIP:-false}" != true ]; then
+  if [ ! -f "$lock" ]; then
+    echo "$lock does not exist; a sibling checkout needs the consumer's lock file (or tip: 'true')" >&2
+    exit 1
+  fi
   use_lock=1
   line_re='^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[[:space:]]+([0-9a-f]{40})([[:space:]]+#.*)?$'
   while IFS= read -r line || [ -n "$line" ]; do
@@ -59,7 +57,6 @@ elif [ -n "${BRANCH:-}" ]; then
   own_context=0
 elif [ "${EVENT:-}" = pull_request ] || [ "${EVENT:-}" = pull_request_target ]; then
   candidates+=("${HEAD_REF:-}")
-  [ "$use_lock" -eq 1 ] || candidates+=("${BASE_REF:-}")
 elif [ "${REF_TYPE:-}" = branch ]; then
   candidates+=("${REF_NAME:-}")
 fi
@@ -83,10 +80,12 @@ for c in "${candidates[@]}"; do
     break
   fi
 done
-if [ -z "$ref" ] && [ "$use_lock" -eq 1 ]; then
+if [ "${TIP:-false}" = true ]; then
+  echo "$REPOSITORY: default branch (tip)" >&2
+elif [ -z "$ref" ]; then
   ref="$lock_sha"
   echo "$REPOSITORY: $ref (lock)" >&2
 else
-  echo "$REPOSITORY: ${ref:-default branch}" >&2
+  echo "$REPOSITORY: $ref" >&2
 fi
 printf '%s\n' "$ref"

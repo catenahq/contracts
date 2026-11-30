@@ -1,10 +1,9 @@
 name: checkout-sibling
 description: >-
-  Check out a sibling catenahq repo. With a lock file in the consumer, the
-  sibling's branch of the same name when it has one and a bot did not name it,
-  else the commit the lock pins. With none, the branch this run is on: the
-  sibling's branch of the same name when it has one and a bot did not name it;
-  on a pull request, then the base branch; else the sibling's default branch.
+  Check out a sibling catenahq repo at the sibling's branch of the same name
+  when it has one and a bot did not name it, else at the commit the consumer's
+  lock file pins. A missing lock file, or a lock without a line for the
+  sibling, fails the step. tip 'true' takes the default branch instead.
 
 inputs:
   repository:
