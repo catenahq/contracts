@@ -1,6 +1,6 @@
 {
   "owner": "catenahq",
-  "secrets": ["AIDEVOPS_READ_TOKEN", "CATENA_EE_READ_TOKEN", "DOCKERHUB_USERNAME", "DOCKERHUB_TOKEN"],
+  "secrets": ["AIDEVOPS_READ_TOKEN", "CATENA_EE_READ_TOKEN", "DOCKERHUB_USERNAME", "DOCKERHUB_TOKEN", "RENOVATE_APP_CLIENT_ID", "RENOVATE_APP_PRIVATE_KEY"],
   "required": ["plan", "check", "scan", "scan-daily"],
   "gateFile": "pr.yml",
   "skipAllowed": ["pr.yml:check", "pr.yml:scan", "pr.yml:scan-daily"],
