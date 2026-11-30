@@ -36,6 +36,7 @@
     "engine_upgrade_state": "/var/lib/catena/engine-upgrade.state",
     "update_mode": "/var/lib/catena/update/mode",
     "update_mode_lock": "/var/lib/catena/update/mode.lock",
+    "update_journal": "/var/lib/catena/update/journal.json",
     "restic_home": "/var/lib/catena/restic-home",
     "restic_cache": "/var/lib/catena/restic-cache",
     "backup_held": "/var/lib/catena/backup-held.json",
