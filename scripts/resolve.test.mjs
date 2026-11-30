@@ -1,6 +1,6 @@
 // checkout-sibling's resolve.sh, run with a git stub on PATH that answers
 // `git ls-remote --heads <url> refs/heads/<b>` from a branch list per
-// repository and logs the authorization header it was given. Run with
+// repository and logs the authorization header of each call. Run with
 // `node scripts/resolve.test.mjs`.
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
