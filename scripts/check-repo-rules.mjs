@@ -84,10 +84,6 @@ const BRANCH_RULES = [
 
 // Release channels: <repo> -> [path pattern, why].
 const BRANCH_ALLOW = {
-  "catena-ce": [
-    [/^\.github\/workflows\/publish-installer\.yml$/,
-      "the installer publishes only release tags on main"],
-  ],
   "catena-templates": [
     [/^(sources\/[^/]+\.json|catalog\.json|templates\.json)$/,
       "catalog descriptions link the blueprint READMEs on main, the channel hosts read"],
