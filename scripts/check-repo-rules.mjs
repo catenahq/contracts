@@ -95,12 +95,6 @@ const BRANCH_ALLOW = {
   ops: [
     [/^automation\/helpers\/digest_sources\.py$/,
       "the monthly digest reports what shipped, which is main"],
-    [/^create-catena-release\.sh$/,
-      "the release merges dev into main, tags main and fast-forwards dev onto it"],
-    [/^release-lib\.sh$/,
-      "the release steps both release scripts share compare dev with main"],
-    [/^automation\/operator-tools\/release_gate\.py$/,
-      "the release gate proves the dev heads a release is made from"],
   ],
   website: [
     [/^\.github\/workflows\/deploy-pages\.yml$/,

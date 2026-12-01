@@ -400,22 +400,6 @@ No scan job receives `CATENA_EE_READ_TOKEN`.
 `go build`: `sha` checks catenahq/scanctl out under `.scanctl-src`, `self:
 'true'` builds `ws/scanctl`. Go comes from the go.mod of the tree it builds.
 
-## Shared release workflow
-
-`.github/workflows/release.yml` (`workflow_dispatch` and `workflow_call`) runs one
-release step per call, from the default branch, in the environment
-`release-cut`, which holds the CI App key (`RENOVATE_APP_CLIENT_ID`,
-`RENOVATE_APP_PRIVATE_KEY`) and is limited to that branch. Its inputs are
-`step` (`cut`, `tag` or `merge-back`) and `version` (`X.Y.Z`, for `tag` and
-`merge-back`). Pushes and tags are made with the App token, so the publish
-workflows that run on a tag start.
-
-| Step | What it does |
-| --- | --- |
-| `cut` | Fast-forwards `release` to the default branch. Only the CI App pushes `release`, and only from this workflow. It refuses unless `release` is an ancestor of the default branch, while a `merge-back/` pull request is open, and while the newest tag on `release` is not on the default branch. |
-| `tag` | Tags `vX.Y.Z` on the head of `release`. It refuses an existing tag. |
-| `merge-back` | Pushes `merge-back/vX.Y.Z` at the tag and opens a pull request into the default branch with auto-merge (a merge commit, so the tag becomes an ancestor). It does nothing when the tag is already on the default branch. |
-
 ## Workflow policy
 
 A pull request cannot change how CI runs without it showing. The reusable
