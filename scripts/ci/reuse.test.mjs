@@ -37,8 +37,8 @@ console.error("gh: Not Found (HTTP 404)");
 process.exit(1);
 `,
 );
-// git ls-remote --heads <url> refs/heads/<b>: state.branches["<repo>/<b>"],
-// logged with the token of its authorization header; any other git command
+// git ls-remote <url> refs/heads/<b> or HEAD: state.branches["<repo>/<b>"] or
+// ["<repo>/HEAD"] (the default branch's tip), logged with the token of its authorization header; any other git command
 // runs the real git.
 writeFileSync(
   join(bin, "git"),
@@ -51,9 +51,11 @@ const state = JSON.parse(fs.readFileSync(process.env.STUB_STATE, "utf-8"));
 const header = process.env.GIT_CONFIG_VALUE_0 || "";
 const auth = header ? Buffer.from(header.replace(/^AUTHORIZATION: basic /, ""), "base64").toString().replace(/^x-access-token:/, "") : "none";
 fs.appendFileSync(process.env.STUB_LOG, "git " + args.join(" ") + " [auth " + auth + "]\\n");
-const repo = args[2].replace(/^https:\\/\\/github.com\\//, "").replace(/\\.git$/, "");
-const sha = (state.branches || {})[repo + "/" + args[3].replace(/^refs\\/heads\\//, "")];
-if (sha) console.log(sha + "\\t" + args[3]);
+const url = args.find((a) => a.startsWith("https://"));
+const target = args[args.length - 1];
+const repo = url.replace(/^https:\\/\\/github.com\\//, "").replace(/\\.git$/, "");
+const sha = (state.branches || {})[repo + "/" + target.replace(/^refs\\/heads\\//, "")];
+if (sha) console.log(sha + "\\t" + target);
 `,
 );
 for (const f of ["gh", "git"]) chmodSync(join(bin, f), 0o755);
@@ -302,6 +304,33 @@ try {
   // the record of the locked commit does not count.
   r = ok(planOf({ get: source(py1.name), branches: { "catenahq/contracts/feature": "e".repeat(40) } }), "sibling branch");
   assert.deepEqual(left(r), ["python", "docs", "ee"]);
+
+  // A caller with no lock file: its siblings key on the same-named branch's
+  // tip, else the default branch's tip, read now; the record of the lock's
+  // commit does not count, and the key follows the tip.
+  {
+    const noLock = buildMatrix({ checks: CHECKS, lock: null, secrets: ["CATENA_EE_READ_TOKEN"], runner: "catena-ci", repo: "demo" });
+    const tip = (c) => ({ "catenahq/contracts/HEAD": c, "catenahq/catena-admin/HEAD": "9".repeat(40) });
+    const plan = (state) => exec(["plan", "--matrix", JSON.stringify(noLock), "--repo", "catenahq/demo"], state);
+    const names = (r) => [...r.out.matchAll(/^python: no record \((.+)\)$/gm)].map((m) => m[1]);
+    const lockPath = join(caller, ".github/catenahq.lock");
+    rmSync(lockPath);
+    const T1 = "1".repeat(40);
+    const T2 = "2".repeat(40);
+    r = ok(plan({ branches: tip(T1) }), "no lock, default tip");
+    assert.ok(r.log.includes("git ls-remote https://github.com/catenahq/contracts.git HEAD"), r.log);
+    assert.deepEqual(left(r), ["python", "docs", "ee"]);
+    const first = names(r);
+    assert.equal(first.length, 1, r.out);
+    assert.deepEqual(names(ok(plan({ branches: tip(T1) }), "same tip")), first, "the same tip, the same key");
+    assert.notDeepEqual(names(ok(plan({ branches: tip(T2) }), "moved tip")), first, "a moved default branch is another key");
+    r = ok(plan({ branches: { ...tip(T1), "catenahq/contracts/feature": T2 } }), "no lock, same-named branch");
+    assert.deepEqual(names(r), names(ok(plan({ branches: tip(T2) }), "tip as branch")), "the same-named branch keys on its tip");
+    r = plan({ branches: {} });
+    assert.equal(r.status, 1, "an unreadable default branch fails, never a stale key");
+    assert.ok(r.err.includes("catenahq/contracts has no default branch"), r.err);
+    writeFileSync(lockPath, LOCK);
+  }
 
   // An API or git error fails the step: it is never "no record".
   for (const [label, state] of [

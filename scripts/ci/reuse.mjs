@@ -126,8 +126,8 @@ class Checkout {
 }
 
 // The commit checkout-sibling checks each sibling out at: resolve.sh's ref
-// (the same-named branch, else the lock's commit), a branch read with
-// ls-remote.
+// (the same-named branch, else the lock's commit, else with no lock file the
+// default branch), a branch read with ls-remote.
 function siblingResolver(env, lock) {
   const cache = new Map();
   return (name) => {
@@ -155,10 +155,12 @@ function siblingResolver(env, lock) {
     const ref = r.stdout.trim();
     let sha = ref;
     if (!SHA.test(ref)) {
-      if (ref === "") throw new LookupError(`resolve.sh gave no ref for ${repo}`);
-      const out = exec("git", ["ls-remote", "--heads", `https://github.com/${repo}.git`, `refs/heads/${ref}`], { env: authEnv(env.SIBLING_TOKEN) });
+      // An empty ref is the default branch, which a caller without a lock file
+      // gets: its tip is read now.
+      const args = ref === "" ? ["HEAD"] : ["--heads", `refs/heads/${ref}`];
+      const out = exec("git", ["ls-remote", `https://github.com/${repo}.git`, ...args], { env: authEnv(env.SIBLING_TOKEN) });
       sha = out.split(/\s/)[0];
-      if (!SHA.test(sha)) throw new LookupError(`${repo} has no branch ${ref}`);
+      if (!SHA.test(sha)) throw new LookupError(`${repo} has no ${ref === "" ? "default branch" : `branch ${ref}`}`);
     }
     cache.set(name, sha);
     return sha;

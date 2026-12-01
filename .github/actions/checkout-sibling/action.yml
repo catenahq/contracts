@@ -2,8 +2,9 @@ name: checkout-sibling
 description: >-
   Check out a sibling catenahq repo at the sibling's branch of the same name
   when it has one and a bot did not name it, else at the commit the consumer's
-  lock file pins. A missing lock file, or a lock without a line for the
-  sibling, fails the step. tip 'true' takes the default branch instead.
+  lock file pins, else (no lock file) at the sibling's default branch. A lock
+  without a line for the sibling fails the step. tip 'true' takes the default
+  branch instead.
 
 inputs:
   repository:
@@ -20,7 +21,8 @@ inputs:
   lock:
     description: >-
       The consumer's lock file (lines of "<owner/name> <sha> # <branch>"). Empty:
-      .github/catenahq.lock under the workspace root, used when it exists.
+      .github/catenahq.lock under the workspace root. A lock file that does not
+      exist means no lock: the default branch is the fallback.
     default: ''
   tip:
     description: "'true' checks out the sibling's default branch and ignores the lock."
