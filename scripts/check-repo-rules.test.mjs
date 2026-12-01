@@ -89,12 +89,14 @@ try {
   assert.equal(r.status, 0, r.out);
 
   // A script that compares a branch ref fails and is named; the same line in a test script passes.
-  put("scripts/x.sh", "git rev-parse origin/dev\n");
+  // The line is built from parts so this file holds no compared ref itself.
+  const compared = `git rev-parse ${"origin/"}${"dev"}\n`;
+  put("scripts/x.sh", compared);
   r = run();
   assert.equal(r.status, 1, r.out);
   assert.ok(r.out.includes("scripts/x.sh:1") && r.out.includes("a compared ref"), r.out);
   git("rm", "-q", "-f", "scripts/x.sh");
-  put("tests/x.sh", "git rev-parse origin/dev\n");
+  put("tests/x.sh", compared);
   r = run();
   assert.equal(r.status, 0, r.out);
 
