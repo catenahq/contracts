@@ -87,6 +87,21 @@ try {
   git("rm", "-q", "--cached", ".agents/loop-state/x", ".agents/tmp/y/z", ".agents/memory/m.db", ".agents/.full-loop-cleanup-deferred");
   r = run();
   assert.equal(r.status, 0, r.out);
+
+  // A script that compares a branch ref fails and is named; the same line in a test script passes.
+  put("scripts/x.sh", "git rev-parse origin/dev\n");
+  r = run();
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes("scripts/x.sh:1") && r.out.includes("a compared ref"), r.out);
+  git("rm", "-q", "-f", "scripts/x.sh");
+  put("tests/x.sh", "git rev-parse origin/dev\n");
+  r = run();
+  assert.equal(r.status, 0, r.out);
+
+  // A workflow trigger may name a branch.
+  put(".github/workflows/ci.yml", "on:\n  push:\n    branches: [main]\n");
+  r = run();
+  assert.equal(r.status, 0, r.out);
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
