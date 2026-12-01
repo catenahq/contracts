@@ -259,6 +259,16 @@ refuses(ci("gates:\n  prose: false\n"), "gates: unknown key 'prose'");
 refuses(ci("gates:\n  core-app-names: .\n"), "gates.core-app-names must be a list");
 refuses(ci("gates:\n  duplication: 1\n"), "gates.duplication must be true or false");
 refuses({ checks: "gates: {}\n", lock: "" }, "gates: catenahq/contracts has no line in .github/catenahq.lock");
+// No lock file (null) needs no line for a sibling or for the gates' contracts;
+// a lock file that exists, empty or not, keeps every check.
+{
+  const plan = matrix("catena-admin", { lock: null });
+  assert.deepEqual(plan.include[1].sib, { ...NO_SIB, "catena-ce": "0", "catena-templates": "1", contracts: "1" });
+  assert.deepEqual(plan.scan.sib, { ...NO_SIB, "catena-ce": "0" });
+  assert.deepEqual(matrix("ci-runner", { checks: "gates: {}\n", lock: null }).include[0].sib, { ...NO_SIB, contracts: "1" });
+  refuses({ lock: "" }, "gates: catenahq/contracts has no line in .github/catenahq.lock", "catena-admin");
+  refuses({ checks: "checks:\n  go:\n    siblings: {catena-ce: {}}\n", lock: "" }, "checks.go.siblings.catena-ce: catenahq/catena-ce has no line", "catena-admin");
+}
 refuses({ lock: "catenahq/contracts main\n" }, ".github/catenahq.lock: malformed line 'catenahq/contracts main'");
 refuses(ci(""), ".github/checks.yml names no gates and no check");
 refuses({ runner: "" }, "--runner needs a runner label");
@@ -279,6 +289,9 @@ try {
 
   mkdirSync(join(work, ".github"));
   writeFileSync(join(work, ".github/checks.yml"), CHECKS["ci-runner"]);
+  r = run(...args);
+  assert.equal(r.status, 0, "no lock file is accepted: " + r.err);
+  assert.deepEqual(JSON.parse(r.out), matrix("ci-runner", { lock: null }));
   writeFileSync(join(work, ".github/catenahq.lock"), LOCK["ci-runner"]);
   r = run(...args);
   assert.equal(r.status, 0, r.err);

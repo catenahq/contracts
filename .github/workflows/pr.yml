@@ -11,8 +11,8 @@ name: pr
 # scheduled run; gate is the one status a branch rule requires. The CI code comes from this
 # repository at the commit the caller pins (job.workflow_sha), checked out
 # under .catena-ci: a "./" action resolves against the caller's workspace. The
-# gate scripts and every other sibling come from the caller's
-# .github/catenahq.lock; scanctl comes from this repository's lock. A sibling
+# gate scripts and every other sibling come from checkout-sibling (the
+# caller's .github/catenahq.lock, when it has one); scanctl comes from this repository's lock. A sibling
 # a check reads with a token is fetched by plan, the one job that holds the
 # token and runs none of the caller's code, and reaches check as a git bundle.
 
@@ -112,7 +112,7 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node "$GITHUB_WORKSPACE/.catena-ci/scripts/ci/reuse.mjs" plan --matrix "$PLAN" --repo "$REPO"
       # A sibling an entry that runs reads as a bundle: fetched with the token
-      # at the caller's lock, bundled at the commit checked out, and uploaded
+      # through checkout-sibling, bundled at the commit checked out, and uploaded
       # for check. One step per sibling the matrix parser knows (SIBLINGS in
       # scripts/ci/checks-matrix.mjs).
       - name: Fetch sibling catena-admin
@@ -222,7 +222,7 @@ jobs:
           path: .catena-ci
           persist-credentials: false
       # One step per sibling the matrix parser knows (SIBLINGS in
-      # scripts/ci/checks-matrix.mjs), each at the caller's lock; a bundle
+      # scripts/ci/checks-matrix.mjs), each through checkout-sibling; a bundle
       # sibling is cloned from plan's artifact below.
       - name: Check out sibling catena-admin
         if: matrix.sib.catena-admin != '' && matrix.sib.catena-admin != 'bundle'

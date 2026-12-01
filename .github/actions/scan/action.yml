@@ -22,7 +22,7 @@ runs:
         fetch-depth: 0 # gitleaks scans past commits; the image rule reads the first parent
         persist-credentials: false
     # One step per sibling the matrix parser knows (SIBLINGS in
-    # scripts/ci/checks-matrix.mjs), each at the caller's lock.
+    # scripts/ci/checks-matrix.mjs), each through checkout-sibling.
     - name: Check out sibling catena-admin
       if: fromJSON(inputs.scan).sib.catena-admin != ''
       uses: ./.catena-ci/.github/actions/checkout-sibling
