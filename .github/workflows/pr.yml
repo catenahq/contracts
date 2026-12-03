@@ -376,6 +376,7 @@ jobs:
         env:
           ENTRY: ${{ toJSON(matrix) }}
           WORKFLOW_SHA: ${{ job.workflow_sha }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
         run: node "$GITHUB_WORKSPACE/.catena-ci/scripts/ci/reuse.mjs" record --entry "$ENTRY"
       # Pinned in contracts/.vale-version, which check-prose.mjs also reads and
       # enforces: the grammars decide which comments are visible.
@@ -467,6 +468,7 @@ jobs:
         env:
           SCAN: ${{ needs.plan.outputs.scan }}
           WORKFLOW_SHA: ${{ job.workflow_sha }}
+          WORKFLOW_REPOSITORY: ${{ job.workflow_repository }}
           ACTIONS_RUNTIME_TOKEN: ""
         run: node "$GITHUB_WORKSPACE/.catena-ci/scripts/ci/reuse.mjs" record --scan "$SCAN"
       - name: Upload the reuse record
