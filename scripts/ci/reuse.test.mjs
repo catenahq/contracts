@@ -363,6 +363,35 @@ try {
   assert.deepEqual([r.outputs.run, r.outputs.bundles, r.outputs["scan-reused"]], ["false", "[]", "true"]);
   assert.equal(r.summary.trim().split("\n").length, 4, r.summary);
 
+  // A repository calling its own pr.yml (workflow repository = this one): the
+  // key holds workflow=self and no sha, the tree covers the CI code, and a
+  // record whose run named pr.yml at another commit counts.
+  {
+    const SELF = { WORKFLOW_REPOSITORY: "catenahq/demo", GITHUB_REPOSITORY: "catenahq/demo", WORKFLOW_SHA: "" };
+    const selfPr = (sha) => `catenahq/demo/.github/workflows/pr.yml@${sha}`;
+    const s1 = recordOf(PYTHON, SELF);
+    const selfKey = readFileSync(s1.path, "utf-8");
+    assert.ok(selfKey.includes("workflow=self\n") && !selfKey.includes(`workflow=${W}`), selfKey);
+    assert.notEqual(s1.name, py1.name, "a self run keys apart from a caller's");
+    assert.equal(recordOf(PYTHON, { ...SELF, WORKFLOW_SHA: W }).name, s1.name, "the sha does not enter a self key");
+
+    r = ok(planOf({ get: source(s1.name, { prYml: selfPr("d".repeat(40)), prSha: "d".repeat(40) }), env: SELF }), "self reuses");
+    assert.deepEqual(left(r), ["docs", "ee"], r.out);
+    r = ok(planOf({ get: source(s1.name, { prYml: `catenahq/demo/.github/workflows/other.yml@${W}` }), env: SELF }), "self other workflow");
+    assert.deepEqual(left(r), ["python", "docs", "ee"], "the pr.yml path still counts");
+
+    // A change under the CI paths is another key; one outside them is not.
+    commit(caller, { "README.md": "r9\n" }, "outside");
+    assert.equal(recordOf(PYTHON, { ...SELF, GITHUB_EVENT_NAME: "push" }).name, s1.name, "a file outside the inputs and CI paths");
+    for (const path of [".github/workflows/pr.yml", ".github/actions/scan/action.yml", "scripts/ci/reuse.mjs"]) {
+      commit(caller, { [path]: "changed\n" }, path);
+      assert.notEqual(recordOf(PYTHON, { ...SELF, GITHUB_EVENT_NAME: "push" }).name, s1.name, path);
+      git(caller, "reset", "-q", "--hard", "HEAD~1");
+    }
+    commit(caller, { "scripts/ci/reuse.mjs": "changed\n" }, "ci code");
+    assert.equal(recordOf(PYTHON, { GITHUB_EVENT_NAME: "push" }).name, py1.name, "a caller's key ignores the CI paths");
+  }
+
   // Bad arguments exit 2.
   for (const args of [[], ["plan", "--matrix", "{}", "--repo", "catenahq/demo"], ["plan", "--matrix", "x", "--repo", "catenahq/demo"],
     ["plan", "--matrix", JSON.stringify(PLAN), "--repo", "demo"], ["record"], ["record", "--entry", "{}", "--scan", "{}"],

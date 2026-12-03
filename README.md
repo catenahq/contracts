@@ -290,7 +290,10 @@ these lines:
   and blob, at the merge commit; the scan's inputs are `.`. `diff-tree` reads
   git pathspecs, globs included;
 - `sib:<repo>=<commit>` for each sibling the entry names, sorted;
-- `workflow=<job.workflow_sha>`;
+- `workflow=<job.workflow_sha>`; `workflow=self` when the workflow repository
+  is the repository under test (this repository's own `ci.yml`), whose `tree`
+  also covers its CI code: `.github/workflows/pr.yml`, `.github/actions` and
+  `scripts/ci`;
 - `date=<UTC yyyy-mm-dd>` for the scan, whose findings follow the
   vulnerability feed.
 
@@ -304,7 +307,8 @@ default branch's tip read at that moment) and lists
 the artifacts of each record name, newest first. A record counts when it is
 not expired; its run is of this repository and not a fork's, is not this run,
 ran `.github/workflows/ci.yml` on `pull_request`, `push` or `schedule`, and names
-`pr.yml` at this commit in its `referenced_workflows`; its job `ci / check
+`pr.yml` at this commit in its `referenced_workflows` (at any commit, for a
+self run); its job `ci / check
 (<name>)` (`ci / scan` for the scan) concluded success; and the inputs at the
 run's head commit, fetched by sha when the checkout lacks it, equal ours. Any
 run of the repository can upload an artifact of any name, so the record alone
