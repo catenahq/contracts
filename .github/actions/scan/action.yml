@@ -156,7 +156,7 @@ runs:
         status=0
         "$RUNNER_TEMP/bin/scanctl" run --profile "$profile" \
           --baseline .scanctl/baseline.sarif --dismiss-baseline "${own[@]}" \
-          --out scanctl.sarif --sbom sbom.cdx.json --summary scanctl-summary.md . || status=$?
+          --out scanctl.sarif --upload-dir scanctl-sarif --sbom sbom.cdx.json --summary scanctl-summary.md . || status=$?
         if [ -f scanctl-summary.md ]; then cat scanctl-summary.md >> "$GITHUB_STEP_SUMMARY"; fi
         exit "$status"
     - name: Upload SARIF to code scanning
@@ -167,7 +167,7 @@ runs:
       continue-on-error: true
       uses: github/codeql-action/upload-sarif@87557b9c84dde89fdd9b10e88954ac2f4248e463 # v4
       with:
-        sarif_file: ws/${{ github.event.repository.name }}/scanctl.sarif
+        sarif_file: ws/${{ github.event.repository.name }}/scanctl-sarif
         checkout_path: ${{ github.workspace }}/ws/${{ github.event.repository.name }}
     - name: Upload SARIF and SBOM artifacts
       if: always()
@@ -176,6 +176,7 @@ runs:
         name: scanctl-results
         path: |
           ws/${{ github.event.repository.name }}/scanctl.sarif
+          ws/${{ github.event.repository.name }}/scanctl-sarif
           ws/${{ github.event.repository.name }}/sbom.cdx.json
         if-no-files-found: ignore
     - name: Comment findings on the pull request
