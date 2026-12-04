@@ -1,7 +1,7 @@
 # Master Services Agreement
 
 **Version pin:** see `legal/msa.json` in this package
-**Last reviewed:** 2026-11-15
+**Last reviewed:** 2026-12-04
 **Compliance baseline:** Loi 25 + CAI corporate-responsibility guide (Feb 2023)
 
 > Template. `[OPERATOR_LEGAL_NAME]`, `[CLIENT_LEGAL_NAME]`,
@@ -99,9 +99,8 @@ billing relationships with those providers directly.
 4.2 The Client is the **responsable** under Loi 25 for the Personal
 Information stored within the Suite. The Operator acts as a
 **prestataire de services** only when the Client grants it access to
-the Suite for a support request, and for the central audit log copy
-at section 6.3 when the Client subscribes to it, on the conditions set
-out in the Data Processing Agreement at Schedule B.
+the Suite for a support request, on the conditions set out in the
+Data Processing Agreement at Schedule B.
 
 4.3 The Client undertakes to comply with the Acceptable Use clause at
 section 7 below.
@@ -133,14 +132,8 @@ the Client's server and held by the Client. The Client may export them
 at any time without the Operator; the export procedure is documented
 at Schedule C.
 
-6.3 The Operator holds the Client's contact information and no Suite
-data, with one exception: when the Client subscribes to the central
-audit log copy, the Operator receives a copy of the Suite's
-administrative audit entries (each administrative action, the email of
-the administrator who took it, and the address it came from), keeps it
-for ninety (90) days, and uses it only to produce the Client's
-attestation and to investigate incidents. The Operator does not
-analyze, sell, or share Client data with third parties, and does not
+6.3 The Operator holds the Client's contact information and helpdesk
+tickets, and no Suite data. The Operator does not analyze, sell, or share Client data with third parties, and does not
 train artificial intelligence models on Client data.
 
 ### 7. Acceptable use
