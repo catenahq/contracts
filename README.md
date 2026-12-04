@@ -389,10 +389,12 @@ output. The action:
   empty; GitHub's cache service is exposed for that build, and later steps
   blank its token;
 - runs `scanctl run --profile <profile> --baseline .scanctl/baseline.sarif
-  --dismiss-baseline`, with `--own-image <ref>` for each own image it built;
-- uploads the SARIF to code scanning on a public repository, the SARIF and
-  SBOM as the artifact `scanctl-results`, and on a pull request writes the
-  summary into one comment it updates in place.
+  --dismiss-baseline --upload-dir scanctl-sarif`, with `--own-image <ref>` for
+  each own image it built; the directory holds the SARIF split into files of
+  at most 20 runs;
+- uploads every file of the split set to code scanning on a public repository,
+  the SARIF (whole and split) and SBOM as the artifact `scanctl-results`, and
+  on a pull request writes the summary into one comment it updates in place.
 
 `scan` grants `contents: read`, `security-events: write` and
 `pull-requests: write`. `scan-daily` adds `issues: write`. When the caller
