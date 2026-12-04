@@ -19,5 +19,6 @@ jobs:
       pull-requests: write
       security-events: write
       issues: write
+      statuses: write
     with:
       runner: ubuntu-26.04

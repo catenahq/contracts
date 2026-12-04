@@ -545,6 +545,7 @@ jobs:
     runs-on: ${{ inputs.runner }}
     permissions:
       contents: read
+      statuses: write # the commit status ci / gate of a pull request
     steps:
       - name: Gate
         env:
@@ -573,3 +574,25 @@ jobs:
             esac
           done
           exit "$status"
+      - name: Check out the CI code
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .catena-ci
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        with:
+          node-version: "26"
+      - name: Dependent pull requests
+        # Posts ci / gate: pending, naming each open Depends-on pull request,
+        # until it merges.
+        if: ${{ success() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: node "$GITHUB_WORKSPACE/.catena-ci/scripts/gate-status.mjs" --repo "$REPO" --pr "$PR" --sha "$SHA"
