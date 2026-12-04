@@ -37,28 +37,31 @@ checkout, so an edit here is visible on the consumer's next dev/build.
 CI mirrors the layout: each consumer's workflow checks this repo out
 alongside itself with `.github/actions/checkout-sibling`.
 
-A consumer pins each sibling in its own `.github/catenahq.lock`, one line per
-sibling, so a push to a sibling changes no open pull request's result there:
+checkout-sibling takes the sibling's branch of the same name as the run's
+branch when the sibling has it and a bot did not name it (`renovate/`,
+`engine-bump/`, `scanctl/`, `merge-back/`); the base branch and the run's own
+default branch do not apply. Otherwise a consumer with no
+`.github/catenahq.lock` gets the sibling's default branch (the log reads
+`catenahq/<repo>: default branch (no lock)`), and a consumer with the lock
+gets the pinned commit. Deleting the lock is how a consumer follows the
+siblings' tips.
+
+A consumer pins each sibling in its own lock, one line per sibling, so a push
+to a sibling changes no open pull request's result there:
 
 ```
 catenahq/<repo> <40-hex sha> # <branch the sha was read from>
 ```
 
-Blank lines and lines starting with `#` are ignored. With the lock,
-checkout-sibling takes the sibling's branch of the same name as the run's
-branch when the sibling has it and a bot did not name it (`renovate/`,
-`engine-bump/`, `scanctl/`, `merge-back/`), else the pinned commit; the base
-branch and the default branch do not apply. A lock without a line for the
-requested sibling, or with a malformed line, fails the step. The `lock`
-input names the file when it is not `.github/catenahq.lock` under the
-workspace root (a consumer checked out under `ws/<repo>` passes
+Blank lines and lines starting with `#` are ignored. A lock without a line
+for the requested sibling, or with a malformed line, fails the step; the log
+of a locked checkout reads `catenahq/<repo>: <sha> (lock)`. The `lock` input
+names the file when it is not `.github/catenahq.lock` under the workspace
+root (a consumer checked out under `ws/<repo>` passes
 `ws/<repo>/.github/catenahq.lock`). The input `tip: 'true'` takes the
-sibling's default branch and ignores the lock. The `ref` output is the
-branch or the commit checked out.
-
-A consumer with no lock file fails the step: the lock is how a sibling's
-commit is chosen, and the log of a locked checkout reads
-`catenahq/<repo>: <sha> (lock)`.
+sibling's default branch and ignores the same-named branch and the lock. The
+`ref` output is the branch or the commit checked out, empty for the default
+branch.
 
 The scripts under `scripts/` (unicode, prose, repo-rule and core-app-name
 gates, and the brand-asset sync each site runs on install) run from that
@@ -183,10 +186,10 @@ check that names no `runs-on`. These jobs run:
   an entry left names (see "Private siblings").
 - `check (<name>)`, one per matrix entry, when `run` is `true`: the caller (two
   commits deep) and `.catena-ci/` again, each sibling the entry names through
-  checkout-sibling at the caller's lock, or from its bundle, the entry's tools
+  checkout-sibling, or from its bundle, the entry's tools
   (Node 26 when it names no Node), the reuse record, then `bash ci/run <name>` in
-  `ws/<repo>`. The entry `gates` runs the contracts gates of the locked
-  contracts checkout instead: unicode, repo rules and whole-tree prose always,
+  `ws/<repo>`. The entry `gates` runs the contracts gates of the contracts
+  checkout instead: unicode, repo rules and whole-tree prose always,
   the core-app-name gate with its arguments, jscpd 4.3.0 with `duplication`.
   An entry with `go-cache: true` restores the Go build and module caches
   after setting up Go: key `go-<hash of go.sum>-<run id>-<run attempt>`,
@@ -230,8 +233,8 @@ scan:                        # absent: no scan
 ```
 
 A sibling is one of `catena-admin`, `catena-ce`, `catena-templates`,
-`contracts`, `docs` and `ops`, and needs a line in the caller's lock; `gates`
-needs the contracts line. A check sibling's `token` is `CATENA_EE_READ_TOKEN`
+`contracts`, `docs` and `ops`, and needs a line in the caller's lock when the
+caller has one; `gates` needs the contracts line then. A check sibling's `token` is `CATENA_EE_READ_TOKEN`
 and no other secret, which `pr.yml` declares in `on.workflow_call.secrets`. A
 scan sibling takes no `token`. A check's `go: <sibling>/go.mod` needs that sibling in the
 check's `siblings`. A check with `go-cache: true` needs `tools.go`. No check may
@@ -287,7 +290,10 @@ these lines:
   and blob, at the merge commit; the scan's inputs are `.`. `diff-tree` reads
   git pathspecs, globs included;
 - `sib:<repo>=<commit>` for each sibling the entry names, sorted;
-- `workflow=<job.workflow_sha>`;
+- `workflow=<job.workflow_sha>`; `workflow=self` when the workflow repository
+  is the repository under test (this repository's own `ci.yml`), whose `tree`
+  also covers its CI code: `.github/workflows/pr.yml`, `.github/actions` and
+  `scripts/ci`;
 - `date=<UTC yyyy-mm-dd>` for the scan, whose findings follow the
   vulnerability feed.
 
@@ -296,11 +302,13 @@ key's sha256>` holding the key, kept 30 days.
 
 `node reuse.mjs plan --matrix <parser output> --repo <owner/name>` runs in
 `plan`. It resolves each sibling's commit as checkout-sibling does
-(`resolve.sh`: the branch of the run's name, else the lock's commit) and lists
+(`resolve.sh`: the branch of the run's name, else the lock's commit, else the
+default branch's tip read at that moment) and lists
 the artifacts of each record name, newest first. A record counts when it is
 not expired; its run is of this repository and not a fork's, is not this run,
 ran `.github/workflows/ci.yml` on `pull_request`, `push` or `schedule`, and names
-`pr.yml` at this commit in its `referenced_workflows`; its job `ci / check
+`pr.yml` at this commit in its `referenced_workflows` (at any commit, for a
+self run); its job `ci / check
 (<name>)` (`ci / scan` for the scan) concluded success; and the inputs at the
 run's head commit, fetched by sha when the checkout lacks it, equal ours. Any
 run of the repository can upload an artifact of any name, so the record alone
@@ -322,8 +330,8 @@ record name; a `run:` step holds no runtime token, so only that step uploads.
 
 A pull request whose base moved runs again only the checks whose inputs the
 base change touched. A push to the default branch looks records up and
-records its own: its siblings resolve to the lock's commits as the pull
-request's did and `workflow=` is the same pinned commit, so the push of a
+records its own: its siblings resolve as the pull request's did (the lock's
+commits, or the default branches' tips) and `workflow=` is the same pinned commit, so the push of a
 merged pull request reuses each record the pull request made of the same
 inputs, and a later pull request reuses the push's records.
 
@@ -352,8 +360,7 @@ jobs:
 
 `plan` is the one job that receives the secret, and it runs none of the
 caller's code. For each such sibling an entry left after reuse names, it checks
-the sibling out through checkout-sibling with the token at the caller's lock
-(`fetch-depth: 0`), writes `git bundle create <repo>.bundle HEAD`, and uploads
+the sibling out through checkout-sibling with the token (`fetch-depth: 0`), writes `git bundle create <repo>.bundle HEAD`, and uploads
 the bundles as the artifact `sibling-bundles`, kept 1 day. Its output
 `bundle-shas` maps each bundled sibling to its commit
 (`{"catena-admin":"<sha>"}`). Reuse reads the siblings' branches with the same
@@ -372,7 +379,7 @@ repository can download its artifacts.
 output. The action:
 
 - checks the caller out under `ws/<repo>` with its whole history, and each
-  sibling of `scan.siblings` at the caller's lock;
+  sibling of `scan.siblings` through checkout-sibling;
 - builds scanctl with `.github/actions/scanctl` at the commit of the
   `catenahq/scanctl` line of this repository's `.github/catenahq.lock`, read
   from `.catena-ci/`; in catenahq/scanctl it builds the caller's own checkout;
@@ -400,45 +407,11 @@ No scan job receives `CATENA_EE_READ_TOKEN`.
 `go build`: `sha` checks catenahq/scanctl out under `.scanctl-src`, `self:
 'true'` builds `ws/scanctl`. Go comes from the go.mod of the tree it builds.
 
-## Workflow policy
-
-A pull request cannot change how CI runs without it showing. The reusable
-workflow `.github/workflows/policy.yml` is called from each repository's thin
-`ci.yml` on `pull_request_target` (opened, synchronize, reopened, edited). It
-runs from the default branch, reads the pull request's changed files through
-the API as data with `scripts/workflow-policy.mjs`, and never checks out or
-executes them. The result is the commit status `workflow policy`, posted by a
-dedicated policy App whose key lives in the environment `workflow-policy`,
-limited to `main`. The ruleset requires `workflow policy` with that App's
-`integration_id`, so a status of the same name from `GITHUB_TOKEN` or the CI
-App does not satisfy it.
-
-Rules, over the changed `.github/workflows/*.yml` files and `.github/catenahq.lock`:
-
-- every `uses:` outside the repository is pinned by a 40-character SHA with a
-  version comment;
-- every first-party SHA (owner `catenahq`), and every line of the lock, is an
-  ancestor of that repository's `main` (compare API), so only merged code runs;
-- no `secrets: inherit`, and every secret name is in `scripts/workflow-policy.json`;
-- every job has a `permissions:` mapping no wider than its entry in
-  `scripts/workflow-policy.json` (`<file>:<job>`, else `*`);
-- no `pull_request_target` workflow checks out, calls from the pull request tree,
-  or reads the pull request head;
-- every job in `required` that a file with a `gate` job holds is in `gate`'s
-  `needs`, with no `continue-on-error` and no `if:` outside `skipAllowed`;
-- no job yields the name `ci / gate` but the call of `pr.yml` in `ci.yml`;
-- a changed path that CI executes (actions, workflows, scripts, `ci/`, `build/`,
-  lock files) is listed in the summary.
-
-A YAML file that does not parse, a malformed lock line, and a compare that
-fails are findings. `zizmor`, pinned in the lock of the workflow that runs it,
-checks the same files. Test with `node scripts/workflow-policy.test.mjs`.
-
-### CODEOWNERS
+## CODEOWNERS
 
 `.github/CODEOWNERS` requests the owner's review of the paths that decide what
-CI runs. No review is required: the pinned `workflow policy` check is the
-enforced gate. Every repository covers `.github/**` and `ci/**`; the list per
+CI runs. No review is required.
+Every repository covers `.github/**` and `ci/**`; the list per
 repository adds:
 
 | Repository | Also covers |
@@ -447,7 +420,7 @@ repository adds:
 | catena-templates | `build/**`, `lib/**`, `.github/catenahq.lock` |
 | every other repository | `.github/catenahq.lock` where it has one |
 
-### Secrets
+## Secrets
 
 PR jobs hold no secret that publishes. Publish and tag jobs read theirs from
 GitHub environments limited to `main`, `release` and tags; the dispatch of an

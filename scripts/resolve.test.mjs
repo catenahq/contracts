@@ -84,7 +84,16 @@ let got = resolve({ EVENT: "push", REF_TYPE: "branch", REF_NAME: "dev", TOKEN: "
 assert.ok(got.calls.includes("refs/heads/dev [auth x-access-token:s3cr3t-token]"), got.calls);
 assert.ok(!got.calls.split("\n").some((l) => l.startsWith("git ") && l.split(" [auth")[0].includes("s3cr3t")), got.calls);
 
-// A sibling the lock does not name, a malformed lock and a missing lock fail.
+// No lock file: the same-named branch wins, else the default branch (an empty ref).
+const none = { LOCK: join(work, "absent.lock") };
+assert.equal(ref({ ...pr, HEAD_REF: "feature", ...none }), "feature", "no lock: the same-named branch wins");
+assert.equal(ref({ ...pr, HEAD_REF: "nope", ...none }), "", "no lock, no same-named branch: default branch");
+assert.ok(resolve({ ...pr, HEAD_REF: "nope", ...none }).out.includes("catenahq/sib: default branch (no lock)"));
+assert.equal(ref({ EVENT: "push", REF_TYPE: "branch", REF_NAME: "main", DEFAULT_BRANCH: "main", ...none }), "", "no lock: a run on its default branch");
+assert.equal(ref({ ...pr, HEAD_REF: "renovate/x", ...none }), "", "no lock: a bot branch never wins");
+assert.equal(ref({ EVENT: "push", REF_TYPE: "tag", REF_NAME: "v1.0.0", BRANCH: "dev", ...none }), "dev", "no lock: BRANCH replaces the run's own");
+
+// A sibling the lock does not name and a malformed lock fail.
 got = resolve({ ...pr, HEAD_REF: "nope", REPOSITORY: "catenahq/absent" });
 assert.notEqual(got.status, 0);
 assert.ok(got.out.includes(`${lock} has no line for catenahq/absent`), got.out);
@@ -95,9 +104,6 @@ for (const bad of ["catenahq/sib", `catenahq/sib ${LOCKED.slice(1)}`, `catenahq/
 }
 got = resolve({ ...pr, HEAD_REF: "nope", LOCK: lockFile(`catenahq/sib ${LOCKED}\ncatenahq/bad\n`) });
 assert.notEqual(got.status, 0, "a malformed line fails even when the sibling's line is fine");
-got = resolve({ ...pr, HEAD_REF: "nope", LOCK: join(work, "absent.lock") });
-assert.notEqual(got.status, 0, "no lock file fails");
-assert.ok(got.out.includes("does not exist"), got.out);
 got = resolve({ EVENT: "push", REF_TYPE: "branch", REF_NAME: "dev", STUB_GIT_FAIL: "1" });
 assert.notEqual(got.status, 0, "an unreadable sibling fails");
 

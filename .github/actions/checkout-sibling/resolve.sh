@@ -3,14 +3,14 @@
 # an empty line for the sibling's default branch. Exits non-zero when the
 # sibling cannot be read or the lock file is wrong.
 #
-# The consumer's lock file (.github/catenahq.lock, one line per sibling:
-# "<owner/name> <40-hex sha> # <branch>"; blank lines and lines starting with
-# "#" are ignored) decides: the same-named branch of the run's own context wins
-# when the sibling has it (the BRANCH input in place of the run's own), else the
-# lock's commit. The base branch and the default branch do not apply. A missing
-# lock file, a lock without a line for the sibling, or a malformed line fails.
-# TIP=true ignores the lock and gives the sibling's default branch (an empty
-# ref).
+# The same-named branch of the run's own context wins when the sibling has it
+# (the BRANCH input in place of the run's own); the base branch and the default
+# branch do not apply. Otherwise the consumer's lock file (.github/catenahq.lock,
+# one line per sibling: "<owner/name> <40-hex sha> # <branch>"; blank lines and
+# lines starting with "#" are ignored) gives its commit; a lock without a line
+# for the sibling, or a malformed line, fails. A consumer with no lock file gets
+# the sibling's default branch (an empty ref). TIP=true ignores the lock and
+# gives the default branch.
 #
 # Input (environment):
 #   REPOSITORY  owner/name of the sibling
@@ -24,13 +24,9 @@ set -euo pipefail
 
 lock="${LOCK:-${GITHUB_WORKSPACE:-.}/.github/catenahq.lock}"
 lock_sha=""
-use_lock=0
-if [ "${TIP:-false}" != true ]; then
-  if [ ! -f "$lock" ]; then
-    echo "$lock does not exist; a sibling checkout needs the consumer's lock file (or tip: 'true')" >&2
-    exit 1
-  fi
-  use_lock=1
+has_lock=0
+if [ "${TIP:-false}" != true ] && [ -f "$lock" ]; then
+  has_lock=1
   line_re='^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[[:space:]]+([0-9a-f]{40})([[:space:]]+#.*)?$'
   while IFS= read -r line || [ -n "$line" ]; do
     line="${line#"${line%%[![:space:]]*}"}"
@@ -82,6 +78,8 @@ for c in "${candidates[@]}"; do
 done
 if [ "${TIP:-false}" = true ]; then
   echo "$REPOSITORY: default branch (tip)" >&2
+elif [ -z "$ref" ] && [ "$has_lock" -eq 0 ]; then
+  echo "$REPOSITORY: default branch (no lock)" >&2
 elif [ -z "$ref" ]; then
   ref="$lock_sha"
   echo "$REPOSITORY: $ref (lock)" >&2

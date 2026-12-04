@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Reads the caller's .github/checks.yml and .github/catenahq.lock, from the
-// current directory, and prints the plan of the shared PR workflow
+// Reads the caller's .github/checks.yml and, when it has one,
+// .github/catenahq.lock, from the current directory, and prints the plan of the shared PR workflow
 // (.github/workflows/pr.yml) as one line of JSON: "include", the matrix its
 // checks run from, and "scan", the settings of its scan jobs.
 //
@@ -124,7 +124,7 @@ function siblings(where, value, locked, secrets, { allowed = SIBLING_KEYS, repo 
     const at = `${where}.${name}`;
     if (!SIBLINGS.includes(name)) fail(`${where}: unknown sibling '${name}' (known: ${SIBLINGS.join(", ")})`);
     if (name === repo) fail(`${at}: ${OWNER}/${name} is this repository, checked out under ws/${name}`);
-    if (!locked.has(`${OWNER}/${name}`)) fail(`${at}: ${OWNER}/${name} has no line in .github/catenahq.lock`);
+    if (locked !== null && !locked.has(`${OWNER}/${name}`)) fail(`${at}: ${OWNER}/${name} has no line in .github/catenahq.lock`);
     const s = spec === null ? {} : keysOf(at, spec, allowed);
     const depth = s["fetch-depth"] ?? 1;
     if (!Number.isInteger(depth) || depth < 0) fail(`${at}.fetch-depth must be a whole number`);
@@ -162,7 +162,7 @@ function gatesEntry(value, locked, runner, repo) {
   }
   if (g.duplication !== undefined && typeof g.duplication !== "boolean") fail("gates.duplication must be true or false");
   const own = repo === "contracts";
-  if (!own && !locked.has(`${OWNER}/contracts`)) fail(`gates: ${OWNER}/contracts has no line in .github/catenahq.lock`);
+  if (!own && locked !== null && !locked.has(`${OWNER}/contracts`)) fail(`gates: ${OWNER}/contracts has no line in .github/catenahq.lock`);
   return {
     name: "gates",
     "runs-on": runner,
@@ -228,15 +228,16 @@ function scanEntry(value, locked, repo) {
   };
 }
 
-// The plan of checks.yml (text), given the lock (text), the secret names
-// pr.yml declares, the default runner label and the caller's repository name:
-// the matrix include list and the scan settings. Throws an Error naming the
-// key on anything it refuses.
+// The plan of checks.yml (text), given the lock (text, or null when the caller
+// has no lock file: no sibling needs a line), the secret names pr.yml declares,
+// the default runner label and the caller's repository name: the matrix include
+// list and the scan settings. Throws an Error naming the key on anything it
+// refuses.
 export function buildMatrix({ checks, lock, secrets, runner, repo }) {
   if (typeof runner !== "string" || runner === "") fail("--runner needs a runner label");
   if (typeof repo !== "string" || !REPO_NAME.test(repo)) fail("--repo needs the caller's repository name");
   const doc = keysOf(".github/checks.yml", parse(checks) ?? {}, ["gates", "checks", "scan"]);
-  const locked = lockedRepos(lock);
+  const locked = lock === null ? null : lockedRepos(lock);
   const include = [];
   if (doc.gates !== undefined) include.push(gatesEntry(doc.gates, locked, runner, repo));
   if (doc.checks !== undefined) {
@@ -254,18 +255,21 @@ function main(argv) {
     const i = argv.indexOf(name);
     return i === -1 ? "" : argv[i + 1];
   };
-  const read = (path) => {
+  const read = (path, { optional = false } = {}) => {
     try {
       return readFileSync(path, "utf-8");
     } catch (e) {
-      if (e.code === "ENOENT") fail(`${path} is missing`);
+      if (e.code === "ENOENT") {
+        if (optional) return null;
+        fail(`${path} is missing`);
+      }
       throw e;
     }
   };
   const workflow = readFileSync(new URL("../../.github/workflows/pr.yml", import.meta.url), "utf-8");
   const matrix = buildMatrix({
     checks: read(".github/checks.yml"),
-    lock: read(".github/catenahq.lock"),
+    lock: read(".github/catenahq.lock", { optional: true }),
     secrets: declaredSecrets(workflow),
     runner: arg("--runner"),
     repo: arg("--repo"),

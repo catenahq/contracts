@@ -30,6 +30,9 @@ const CALLER_JOB = "ci";
 const SOURCE_EVENTS = ["pull_request", "push", "schedule"];
 // Files every check reads besides its inputs.
 const KEY_PATHS = [".github/checks.yml", ".github/catenahq.lock", "ci/run"];
+// The CI code of a repository that calls its own pr.yml: its tree is part of
+// the key, which holds `workflow=self` in place of a commit.
+const CI_PATHS = [".github/workflows/pr.yml", ".github/actions", "scripts/ci"];
 const SHA = /^[0-9a-f]{40}$/;
 
 export class LookupError extends Error {}
@@ -81,10 +84,10 @@ export const siblingsOf = (spec) =>
   Object.keys(spec.entry.sib ?? {}).filter((s) => spec.entry.sib[s] !== "").sort();
 
 // The key text: one line per fact the result depends on.
-export function keyText({ spec, tree, sibs, workflowSha, date }) {
+export function keyText({ spec, tree, sibs, workflowSha, date, self = false }) {
   const lines = [`entry=${JSON.stringify(sortKeys(spec.entry))}`, `tree=${tree}`];
   for (const [repo, sha] of sibs) lines.push(`sib:${repo}=${sha}`);
-  lines.push(`workflow=${workflowSha}`);
+  lines.push(`workflow=${self ? "self" : workflowSha}`);
   if (spec.dated) lines.push(`date=${date}`);
   return lines.map((l) => `${l}\n`).join("");
 }
@@ -95,9 +98,10 @@ export const utcDate = (now = new Date()) => now.toISOString().slice(0, 10);
 
 // The checkout of the caller: trees of its commits, limited to a spec's paths.
 class Checkout {
-  constructor(dir, token) {
+  constructor(dir, token, extra = []) {
     this.dir = dir;
     this.token = token;
+    this.extra = extra;
     this.empty = null;
   }
 
@@ -105,12 +109,12 @@ class Checkout {
     return exec("git", ["-C", this.dir, ...args], { env });
   }
 
-  // Every file under the spec's inputs and KEY_PATHS at the commit, with its
+  // Every file under the spec's inputs, KEY_PATHS and the extra paths at the commit, with its
   // mode and blob. diff-tree against the empty tree reads git pathspecs,
   // globs included, which ls-tree does not.
   tree(commit, spec) {
     this.empty ??= this.git(["hash-object", "-t", "tree", "/dev/null"]).trim();
-    return this.git(["diff-tree", "-r", "--no-renames", this.empty, commit, "--", ...spec.inputs, ...KEY_PATHS]).trimEnd();
+    return this.git(["diff-tree", "-r", "--no-renames", this.empty, commit, "--", ...spec.inputs, ...KEY_PATHS, ...this.extra]).trimEnd();
   }
 
   has(sha) {
@@ -126,8 +130,8 @@ class Checkout {
 }
 
 // The commit checkout-sibling checks each sibling out at: resolve.sh's ref
-// (the same-named branch, else the lock's commit), a branch read with
-// ls-remote.
+// (the same-named branch, else the lock's commit, else with no lock file the
+// default branch), a branch read with ls-remote.
 function siblingResolver(env, lock) {
   const cache = new Map();
   return (name) => {
@@ -155,10 +159,12 @@ function siblingResolver(env, lock) {
     const ref = r.stdout.trim();
     let sha = ref;
     if (!SHA.test(ref)) {
-      if (ref === "") throw new LookupError(`resolve.sh gave no ref for ${repo}`);
-      const out = exec("git", ["ls-remote", "--heads", `https://github.com/${repo}.git`, `refs/heads/${ref}`], { env: authEnv(env.SIBLING_TOKEN) });
+      // An empty ref is the default branch, which a caller without a lock file
+      // gets: its tip is read now.
+      const args = ref === "" ? ["HEAD"] : ["--heads", `refs/heads/${ref}`];
+      const out = exec("git", ["ls-remote", `https://github.com/${repo}.git`, ...args], { env: authEnv(env.SIBLING_TOKEN) });
       sha = out.split(/\s/)[0];
-      if (!SHA.test(sha)) throw new LookupError(`${repo} has no branch ${ref}`);
+      if (!SHA.test(sha)) throw new LookupError(`${repo} has no ${ref === "" ? "default branch" : `branch ${ref}`}`);
     }
     cache.set(name, sha);
     return sha;
@@ -168,7 +174,9 @@ function siblingResolver(env, lock) {
 // The URL of the first run, newest first, whose record of the name counts:
 // not expired; of this repository and not a fork; not this run; the caller's
 // workflow, from a source event, calling pr.yml at this commit; the spec's job
-// concluded success; and its head commit has our tree. Any run of the
+// concluded success; and its head commit has our tree. A run of a repository
+// calling its own pr.yml (ctx.self) may name pr.yml at any commit: the CI code
+// is in the tree. Any run of the
 // repository can upload an artifact of any name, so the record alone proves
 // nothing. null when none counts.
 function findSource(ctx, spec, name, tree) {
@@ -182,7 +190,7 @@ function findSource(ctx, spec, name, tree) {
     const run = ctx.run(wr.id);
     if (run.path !== CALLER_WORKFLOW || !SOURCE_EVENTS.includes(run.event)) continue;
     const prYml = `${ctx.workflowRepo}/.github/workflows/pr.yml@`;
-    if (!(run.referenced_workflows ?? []).some((w) => w.path?.startsWith(prYml) && w.sha === ctx.workflowSha)) continue;
+    if (!(run.referenced_workflows ?? []).some((w) => w.path?.startsWith(prYml) && (ctx.self || w.sha === ctx.workflowSha))) continue;
     if (!SHA.test(run.head_sha ?? "")) continue;
     if (!ctx.jobs(wr.id).some((j) => spec.jobs.includes(j.name) && j.conclusion === "success")) continue;
     if (ctx.checkout.treeAt(run.head_sha, spec) !== tree) continue;
@@ -232,11 +240,12 @@ export function plan({ matrix, repo }, env = process.env, cwd = process.cwd()) {
       repoId: env.GITHUB_REPOSITORY_ID ?? "",
       runId: env.GITHUB_RUN_ID ?? "",
       workflowRepo: env.WORKFLOW_REPOSITORY ?? "",
-      workflowSha: workflowSha(env),
-      checkout: new Checkout(cwd, env.GH_TOKEN),
+      self: env.WORKFLOW_REPOSITORY === repo,
+      checkout: new Checkout(cwd, env.GH_TOKEN, env.WORKFLOW_REPOSITORY === repo ? CI_PATHS : []),
       run: memo((id) => gh(`repos/${repo}/actions/runs/${id}`)),
       jobs: memo((id) => gh(`repos/${repo}/actions/runs/${id}/jobs?per_page=100`).jobs ?? []),
     };
+    ctx.workflowSha = ctx.self ? "" : workflowSha(env);
     if (!/^\d+$/.test(ctx.repoId) || !/^\d+$/.test(ctx.runId)) throw new UsageError("GITHUB_REPOSITORY_ID and GITHUB_RUN_ID must be numbers");
     if (!/^[\w.-]+\/[\w.-]+$/.test(ctx.workflowRepo)) throw new UsageError("WORKFLOW_REPOSITORY must be owner/name (job.workflow_repository)");
     const sibling = siblingResolver(env, resolve(cwd, ".github/catenahq.lock"));
@@ -244,7 +253,7 @@ export function plan({ matrix, repo }, env = process.env, cwd = process.cwd()) {
     for (const spec of specs) {
       const tree = ctx.checkout.tree("HEAD", spec);
       const sibs = siblingsOf(spec).map((s) => [s, sibling(s)]);
-      const name = recordName(spec.name, keyText({ spec, tree, sibs, workflowSha: ctx.workflowSha, date }));
+      const name = recordName(spec.name, keyText({ spec, tree, sibs, workflowSha: ctx.workflowSha, date, self: ctx.self }));
       const url = findSource(ctx, spec, name, tree);
       if (url === null) {
         console.log(`${spec.name}: no record (${name})`);
@@ -273,11 +282,12 @@ export function plan({ matrix, repo }, env = process.env, cwd = process.cwd()) {
 // request head (HEAD^2), the commit a later lookup compares.
 export function record(args, env = process.env, cwd = process.cwd()) {
   const spec = specOf(args);
-  const sha = workflowSha(env);
-  const checkout = new Checkout(cwd);
+  const self = !!env.WORKFLOW_REPOSITORY && env.WORKFLOW_REPOSITORY === env.GITHUB_REPOSITORY;
+  const sha = self ? "" : workflowSha(env);
+  const checkout = new Checkout(cwd, undefined, self ? CI_PATHS : []);
   const tree = checkout.tree("HEAD", spec);
   const sibs = siblingsOf(spec).map((s) => [s, exec("git", ["-C", join(cwd, "..", s), "rev-parse", "HEAD"]).trim()]);
-  const key = keyText({ spec, tree, sibs, workflowSha: sha, date: utcDate() });
+  const key = keyText({ spec, tree, sibs, workflowSha: sha, date: utcDate(), self });
   const name = recordName(spec.name, key);
   const keep = env.GITHUB_EVENT_NAME !== "pull_request" || checkout.tree("HEAD^2", spec) === tree;
   const dir = mkdtempSync(join(env.RUNNER_TEMP || tmpdir(), "ci-check-"));

@@ -37,8 +37,8 @@ console.error("gh: Not Found (HTTP 404)");
 process.exit(1);
 `,
 );
-// git ls-remote --heads <url> refs/heads/<b>: state.branches["<repo>/<b>"],
-// logged with the token of its authorization header; any other git command
+// git ls-remote <url> refs/heads/<b> or HEAD: state.branches["<repo>/<b>"] or
+// ["<repo>/HEAD"] (the default branch's tip), logged with the token of its authorization header; any other git command
 // runs the real git.
 writeFileSync(
   join(bin, "git"),
@@ -51,9 +51,11 @@ const state = JSON.parse(fs.readFileSync(process.env.STUB_STATE, "utf-8"));
 const header = process.env.GIT_CONFIG_VALUE_0 || "";
 const auth = header ? Buffer.from(header.replace(/^AUTHORIZATION: basic /, ""), "base64").toString().replace(/^x-access-token:/, "") : "none";
 fs.appendFileSync(process.env.STUB_LOG, "git " + args.join(" ") + " [auth " + auth + "]\\n");
-const repo = args[2].replace(/^https:\\/\\/github.com\\//, "").replace(/\\.git$/, "");
-const sha = (state.branches || {})[repo + "/" + args[3].replace(/^refs\\/heads\\//, "")];
-if (sha) console.log(sha + "\\t" + args[3]);
+const url = args.find((a) => a.startsWith("https://"));
+const target = args[args.length - 1];
+const repo = url.replace(/^https:\\/\\/github.com\\//, "").replace(/\\.git$/, "");
+const sha = (state.branches || {})[repo + "/" + target.replace(/^refs\\/heads\\//, "")];
+if (sha) console.log(sha + "\\t" + target);
 `,
 );
 for (const f of ["gh", "git"]) chmodSync(join(bin, f), 0o755);
@@ -303,6 +305,33 @@ try {
   r = ok(planOf({ get: source(py1.name), branches: { "catenahq/contracts/feature": "e".repeat(40) } }), "sibling branch");
   assert.deepEqual(left(r), ["python", "docs", "ee"]);
 
+  // A caller with no lock file: its siblings key on the same-named branch's
+  // tip, else the default branch's tip, read now; the record of the lock's
+  // commit does not count, and the key follows the tip.
+  {
+    const noLock = buildMatrix({ checks: CHECKS, lock: null, secrets: ["CATENA_EE_READ_TOKEN"], runner: "catena-ci", repo: "demo" });
+    const tip = (c) => ({ "catenahq/contracts/HEAD": c, "catenahq/catena-admin/HEAD": "9".repeat(40) });
+    const plan = (state) => exec(["plan", "--matrix", JSON.stringify(noLock), "--repo", "catenahq/demo"], state);
+    const names = (r) => [...r.out.matchAll(/^python: no record \((.+)\)$/gm)].map((m) => m[1]);
+    const lockPath = join(caller, ".github/catenahq.lock");
+    rmSync(lockPath);
+    const T1 = "1".repeat(40);
+    const T2 = "2".repeat(40);
+    r = ok(plan({ branches: tip(T1) }), "no lock, default tip");
+    assert.ok(r.log.includes("git ls-remote https://github.com/catenahq/contracts.git HEAD"), r.log);
+    assert.deepEqual(left(r), ["python", "docs", "ee"]);
+    const first = names(r);
+    assert.equal(first.length, 1, r.out);
+    assert.deepEqual(names(ok(plan({ branches: tip(T1) }), "same tip")), first, "the same tip, the same key");
+    assert.notDeepEqual(names(ok(plan({ branches: tip(T2) }), "moved tip")), first, "a moved default branch is another key");
+    r = ok(plan({ branches: { ...tip(T1), "catenahq/contracts/feature": T2 } }), "no lock, same-named branch");
+    assert.deepEqual(names(r), names(ok(plan({ branches: tip(T2) }), "tip as branch")), "the same-named branch keys on its tip");
+    r = plan({ branches: {} });
+    assert.equal(r.status, 1, "an unreadable default branch fails, never a stale key");
+    assert.ok(r.err.includes("catenahq/contracts has no default branch"), r.err);
+    writeFileSync(lockPath, LOCK);
+  }
+
   // An API or git error fails the step: it is never "no record".
   for (const [label, state] of [
     ["artifact list", { get: source(py1.name), fail: ["actions/artifacts"] }],
@@ -333,6 +362,35 @@ try {
   assert.deepEqual(JSON.parse(r.outputs.matrix), { include: [] });
   assert.deepEqual([r.outputs.run, r.outputs.bundles, r.outputs["scan-reused"]], ["false", "[]", "true"]);
   assert.equal(r.summary.trim().split("\n").length, 4, r.summary);
+
+  // A repository calling its own pr.yml (workflow repository = this one): the
+  // key holds workflow=self and no sha, the tree covers the CI code, and a
+  // record whose run named pr.yml at another commit counts.
+  {
+    const SELF = { WORKFLOW_REPOSITORY: "catenahq/demo", GITHUB_REPOSITORY: "catenahq/demo", WORKFLOW_SHA: "" };
+    const selfPr = (sha) => `catenahq/demo/.github/workflows/pr.yml@${sha}`;
+    const s1 = recordOf(PYTHON, SELF);
+    const selfKey = readFileSync(s1.path, "utf-8");
+    assert.ok(selfKey.includes("workflow=self\n") && !selfKey.includes(`workflow=${W}`), selfKey);
+    assert.notEqual(s1.name, py1.name, "a self run keys apart from a caller's");
+    assert.equal(recordOf(PYTHON, { ...SELF, WORKFLOW_SHA: W }).name, s1.name, "the sha does not enter a self key");
+
+    r = ok(planOf({ get: source(s1.name, { prYml: selfPr("d".repeat(40)), prSha: "d".repeat(40) }), env: SELF }), "self reuses");
+    assert.deepEqual(left(r), ["docs", "ee"], r.out);
+    r = ok(planOf({ get: source(s1.name, { prYml: `catenahq/demo/.github/workflows/other.yml@${W}` }), env: SELF }), "self other workflow");
+    assert.deepEqual(left(r), ["python", "docs", "ee"], "the pr.yml path still counts");
+
+    // A change under the CI paths is another key; one outside them is not.
+    commit(caller, { "README.md": "r9\n" }, "outside");
+    assert.equal(recordOf(PYTHON, { ...SELF, GITHUB_EVENT_NAME: "push" }).name, s1.name, "a file outside the inputs and CI paths");
+    for (const path of [".github/workflows/pr.yml", ".github/actions/scan/action.yml", "scripts/ci/reuse.mjs"]) {
+      commit(caller, { [path]: "changed\n" }, path);
+      assert.notEqual(recordOf(PYTHON, { ...SELF, GITHUB_EVENT_NAME: "push" }).name, s1.name, path);
+      git(caller, "reset", "-q", "--hard", "HEAD~1");
+    }
+    commit(caller, { "scripts/ci/reuse.mjs": "changed\n" }, "ci code");
+    assert.equal(recordOf(PYTHON, { GITHUB_EVENT_NAME: "push" }).name, py1.name, "a caller's key ignores the CI paths");
+  }
 
   // Bad arguments exit 2.
   for (const args of [[], ["plan", "--matrix", "{}", "--repo", "catenahq/demo"], ["plan", "--matrix", "x", "--repo", "catenahq/demo"],
