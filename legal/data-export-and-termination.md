@@ -1,7 +1,7 @@
 # Data export and termination (Schedule C)
 
-**Version:** 1.2
-**Last reviewed:** 2026-11-15
+**Version:** 1.3
+**Last reviewed:** 2026-12-04
 
 > Schedule C to the [Master Services Agreement](master-agreement.md).
 > Implements the data-export commitment in master agreement section
@@ -18,11 +18,6 @@ the Client's server and shown once to the Client, and the credentials
 of the Client's provider accounts are entered by the Client in the
 Suite's administration panel and stored on its server. The Operator
 holds no copy of any of them.
-
-1.2 When the Client subscribes to the central audit log copy, the
-Operator holds a copy of the Suite's administrative audit entries for
-ninety (90) days (master agreement section 6.3). The original stays
-on the Client's server.
 
 ## 2. Export (during the term)
 
@@ -67,9 +62,7 @@ Client in running the Suite without the Operator.
 ## 5. Operator records after termination
 
 5.1 Within **thirty (30) days** of the termination date, the Operator
-removes any access to the Suite the Client granted it and stops
-receiving the Client's audit entries. The central audit log copy
-expires ninety (90) days after its last entry.
+removes any access to the Suite the Client granted it.
 
 5.2 The Operator keeps the Client's contact information and helpdesk
 tickets until the Client asks for their deletion, and any record
