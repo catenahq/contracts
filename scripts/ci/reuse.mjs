@@ -25,9 +25,9 @@ const OWNER = "catenahq";
 // The caller's workflow file and the id of its job that calls pr.yml.
 const CALLER_WORKFLOW = ".github/workflows/ci.yml";
 const CALLER_JOB = "ci";
-// The events whose runs' records count. A pull request or push run also looks
-// records up; a schedule run never does: plan skips the lookup on it.
-const SOURCE_EVENTS = ["pull_request", "push", "schedule"];
+// The events whose runs' records count. A pull request run also looks records
+// up; a schedule run never does: plan skips the lookup on it.
+const SOURCE_EVENTS = ["pull_request", "schedule"];
 // Files every check reads besides its inputs.
 const KEY_PATHS = [".github/checks.yml", ".github/catenahq.lock", "ci/run"];
 // The CI code of a repository that calls its own pr.yml: its tree is part of

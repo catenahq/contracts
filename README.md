@@ -199,7 +199,7 @@ check that names no `runs-on`. These jobs run:
   build cache over 3 GiB is emptied before the check runs. Only a `schedule`
   run saves the caches, after the check, whether it passed or not; a
   `schedule` run never reuses a result, so the daily run runs every check and
-  refreshes the cache, and a pull request or push run only restores. A check
+  refreshes the cache, and a pull request run only restores. A check
   that passed uploads its reuse record.
 - `scan`, when `scan-run` is `true` on any event but `schedule`, and
   `scan-daily`, when it is `true` on `schedule`, run scanctl (see "Scan"). A
@@ -241,7 +241,7 @@ check's `siblings`. A check with `go-cache: true` needs `tools.go`. No check may
 be named `gates`.
 
 This repository's own `ci.yml` calls `pr.yml` as `./.github/workflows/pr.yml`, on
-`pull_request`, on `push` to `main` and daily, with the runner `ubuntu-26.04`.
+`pull_request` and daily, with the runner `ubuntu-26.04`.
 Its `checks.yml` names `gates` with `duplication`, the check `test`
 (`bash ci/run test`: `npm test` over the brand smoke test, the JSON artifacts
 and the tests of every script) and `scan`. A repository is never its own
@@ -306,7 +306,7 @@ key's sha256>` holding the key, kept 30 days.
 default branch's tip read at that moment) and lists
 the artifacts of each record name, newest first. A record counts when it is
 not expired; its run is of this repository and not a fork's, is not this run,
-ran `.github/workflows/ci.yml` on `pull_request`, `push` or `schedule`, and names
+ran `.github/workflows/ci.yml` on `pull_request` or `schedule`, and names
 `pr.yml` at this commit in its `referenced_workflows` (at any commit, for a
 self run); its job `ci / check
 (<name>)` (`ci / scan` for the scan) concluded success; and the inputs at the
@@ -329,11 +329,9 @@ or the scan passed, an `upload-artifact` step uploads the file under the
 record name; a `run:` step holds no runtime token, so only that step uploads.
 
 A pull request whose base moved runs again only the checks whose inputs the
-base change touched. A push to the default branch looks records up and
-records its own: its siblings resolve as the pull request's did (the lock's
-commits, or the default branches' tips) and `workflow=` is the same pinned commit, so the push of a
-merged pull request reuses each record the pull request made of the same
-inputs, and a later pull request reuses the push's records.
+base change touched. A caller's `ci.yml` runs on `pull_request` and
+`schedule` only: a merge runs no checks on the default branch, and the daily
+run checks its tip.
 
 `.github/checks.yml`, `ci/run` and `.github/catenahq.lock` are in every key
 and are reviewed as code: checks.yml decides what each key covers, so a
@@ -425,8 +423,7 @@ repository adds:
 ## Secrets
 
 PR jobs hold no secret that publishes. Publish and tag jobs read theirs from
-GitHub environments limited to `main`, `release` and tags; the dispatch of an
-app runs as a `workflow_run` of `ci` from the default branch; PR scans pull
+GitHub environments limited to `main`, `release` and tags; PR scans pull
 anonymously through the registry mirror; the private-sibling read token is held
 only by the fetch job of `pr.yml`, which runs no pull request code and hands a
 bundle on; website PR builds run without the Polar token. `gh api
