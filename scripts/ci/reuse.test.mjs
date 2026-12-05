@@ -268,17 +268,6 @@ try {
   r = ok(planOf({ get: source(py1.name, { head: ALT, event: "schedule" }) }), "fetched head");
   assert.deepEqual(left(r), ["docs", "ee"], r.out);
 
-  // A push to the default branch keys its siblings at the lock, as the pull
-  // request did: it reuses the pull request's record of the same inputs, and
-  // its own record, of the same name, counts for a later pull request.
-  const PUSH = { GITHUB_EVENT_NAME: "push", GITHUB_HEAD_REF: "", GITHUB_BASE_REF: "", GITHUB_REF_NAME: "main" };
-  r = ok(planOf({ get: source(py1.name), env: PUSH }), "push reuses");
-  assert.deepEqual(left(r), ["docs", "ee"], r.out);
-  const pushed = recordOf(PYTHON, PUSH);
-  assert.deepEqual([pushed.name, pushed.record], [py1.name, "true"]);
-  r = ok(planOf({ get: source(py1.name, { event: "push", head: M1 }) }), "a push record");
-  assert.deepEqual(left(r), ["docs", "ee"], r.out);
-
   // Each refusal leaves python to run.
   const refusals = {
     expired: { expired: true },
@@ -287,6 +276,7 @@ try {
     "this run": { id: 200 },
     "another workflow file": { path: ".github/workflows/other.yml" },
     "a workflow_dispatch run": { event: "workflow_dispatch" },
+    "a push run": { event: "push" },
     "pr.yml at another commit": { prSha: "d".repeat(40) },
     "another reusable workflow": { prYml: `catenahq/contracts/.github/workflows/other.yml@${W}` },
     "a failed job": { jobs: [["ci / check (python)", "failure"]] },
@@ -382,14 +372,14 @@ try {
 
     // A change under the CI paths is another key; one outside them is not.
     commit(caller, { "README.md": "r9\n" }, "outside");
-    assert.equal(recordOf(PYTHON, { ...SELF, GITHUB_EVENT_NAME: "push" }).name, s1.name, "a file outside the inputs and CI paths");
+    assert.equal(recordOf(PYTHON, { ...SELF, GITHUB_EVENT_NAME: "schedule" }).name, s1.name, "a file outside the inputs and CI paths");
     for (const path of [".github/workflows/pr.yml", ".github/actions/scan/action.yml", "scripts/ci/reuse.mjs"]) {
       commit(caller, { [path]: "changed\n" }, path);
-      assert.notEqual(recordOf(PYTHON, { ...SELF, GITHUB_EVENT_NAME: "push" }).name, s1.name, path);
+      assert.notEqual(recordOf(PYTHON, { ...SELF, GITHUB_EVENT_NAME: "schedule" }).name, s1.name, path);
       git(caller, "reset", "-q", "--hard", "HEAD~1");
     }
     commit(caller, { "scripts/ci/reuse.mjs": "changed\n" }, "ci code");
-    assert.equal(recordOf(PYTHON, { GITHUB_EVENT_NAME: "push" }).name, py1.name, "a caller's key ignores the CI paths");
+    assert.equal(recordOf(PYTHON, { GITHUB_EVENT_NAME: "schedule" }).name, py1.name, "a caller's key ignores the CI paths");
   }
 
   // Bad arguments exit 2.
