@@ -40,15 +40,9 @@
         "ALERT_URL",
         "ALERT_TOKEN",
         "HUB_OIDC_SECRET",
-        "SMTP_PASSWORD",
-        "SMTP_RELAY_HOST",
-        "SMTP_RELAY_PORT",
-        "SMTP_RELAY_USER",
-        "SMTP_RELAY_TLS",
-        "SMTP_RELAY_SENDER",
         "UPDATE_LEVEL"
       ],
-      "secrets": ["alert_intake_token_resources", "beszel_oidc_client_secret", "smtp_password"],
+      "secrets": ["alert_intake_token_resources", "beszel_oidc_client_secret"],
       "provides": { "beszelgate": ["url"] },
       "reads": []
     }
