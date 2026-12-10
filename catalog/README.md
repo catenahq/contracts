@@ -33,4 +33,28 @@ const apps = await readCatalog({ templatesRoot: "../catena-templates" });
 - One run per templates root and process: a second call returns the same
   promise.
 
-`catalog/read.test.mjs` answers `uv` with a stub on `PATH`; `npm test` runs it.
+## Logos
+
+`logos.mjs` serves each app's logo file from a site, because `astro:assets`
+cannot take a file outside the project. A site's
+`src/pages/catalog-logos/[file].ts` is:
+
+```js
+export { getStaticPaths, GET } from "@catenahq/contracts/catalog/logos.mjs";
+```
+
+- `getStaticPaths()` returns one `{params: {file}, props: {path}}` per app
+  with a logo, built on `readCatalog()`; none when the catalog cannot be read.
+- `GET({props})` returns the file at `props.path` with `Content-Type`
+  `image/png` for `.png`, `image/svg+xml` for `.svg`, else
+  `application/octet-stream`.
+- `logoName(app)` is the file name the logo is served under,
+  `<id><extension>`, for the `/catalog-logos/` links.
+
+## Types
+
+`read.d.mts` holds `CatalogApp` and the `readCatalog` signature; `logos.d.mts`
+holds the signatures of `logos.mjs`.
+
+`catalog/read.test.mjs` and `catalog/logos.test.mjs` answer `uv` with a stub on
+`PATH`; `npm test` runs them.
