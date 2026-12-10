@@ -403,6 +403,61 @@ pulls anonymously. A failed `scan-daily` opens an issue labelled `scan`, or
 comments on the open one.
 No scan job receives `CATENA_EE_READ_TOKEN`.
 
+## App-tests workflow
+
+`.github/workflows/app-tests.yml` is the reusable workflow a repository of
+apps calls to prove its apps on the Catena code that runs them, with no Catena
+server. The caller's workflow holds the triggers and the permissions:
+
+```yaml
+jobs:
+  app-tests:
+    uses: catenahq/contracts/.github/workflows/app-tests.yml@main
+    permissions:
+      contents: read
+    with:
+      runs-on: catena-ci           # default ubuntu-26.04
+      ids: '["gatus", "erpnext"]'  # a JSON array of blueprints/<id> folder names
+      sha: <40-hex commit>         # default the event's commit
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}   # optional
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}         # optional
+```
+
+One job per id, `app-tests (<id>)`, on the `runs-on` label, with a 90-minute
+limit and `contents: read`:
+
+- checks the caller out at `sha` with its tags under `ws/apps`, contracts at
+  `job.workflow_sha` under `.catena-ci/`, and catena-ce's default branch under
+  `ws/catena-ce` (checkout-sibling with `tip`);
+- resolves the newest Catena release, the highest `vX.Y.Z` tag of
+  `ghcr.io/catenahq/catena-admin`, to its digest with catena-ce
+  `ansible/helpers/fetch_release.py --resolve-only`, and fails when the app's
+  `requires_catena` (its compose block `x-catena`) is above it
+  (`scripts/ci/app-tests-release.mjs`);
+- unpacks that image's payload and catena-ce tree with the same fetcher,
+  installs the payload with its own `install-ee-payload.sh --stage` then
+  `--flip`, and copies the catena-ce tree to `/usr/local/share/catena-ce`;
+- makes a uv environment with jinja2, MarkupSafe and PyYAML at the versions of
+  catena-ce `ansible/uv.lock`, for Keycloak's render script;
+- logs root in to Docker Hub when the caller passes both secrets, else pulls
+  anonymously;
+- runs `docker swarm init`, then `sudo catena-app-test run --app <id>
+  --repository ws/apps --result <dir> --image <release@digest> --python <the
+  environment's python>`;
+- writes the app's `summary.md` to the job summary and uploads `<id>/result.json`,
+  `<id>/summary.md` and `<id>/run.log` (the command's log) as the artifact
+  `app-tests-<id>`, kept 7 days.
+
+The job passes on exit code 0 only. 1 is a failed leg, 2 bad input, 3 no
+verdict (the host failed, not the app) and 4 a runner whose setup is wrong for
+the app; each fails the job, so no verdict never reads as a pass.
+`result.json` in the artifact tells them apart.
+
+`scripts/ci/app-tests-release.test.mjs` runs the release check over compose
+blocks with a floor below, at and above the release, none, and one that is not
+`X.Y.Z`.
+
 `.github/actions/scanctl` builds scanctl into `$RUNNER_TEMP/bin/scanctl` with
 `go build`: `sha` checks catenahq/scanctl out under `.scanctl-src`, `self:
 'true'` builds `ws/scanctl`. Go comes from the go.mod of the tree it builds.

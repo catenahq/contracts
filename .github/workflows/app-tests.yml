@@ -1,0 +1,190 @@
+name: app-tests
+
+# The app-tests of a repository of apps. A caller's workflow holds the triggers
+# and calls this file with the commit, the app ids and its runner label; one
+# job per id makes its runner a single-node swarm with the payload of the newest
+# Catena release installed, runs catena-app-test (catena-admin
+# payload/engines/apptest) on the app, and uploads the app's result.json,
+# summary.md and run log as the artifact app-tests-<id> (README.md, "App-tests
+# workflow").
+#
+# The release is the highest vX.Y.Z tag of ghcr.io/catenahq/catena-admin, the
+# one a server installs and updates to, read and unpacked by the release fetcher
+# of catena-ce (ansible/helpers/fetch_release.py); an app whose requires_catena
+# is above it fails before the harness runs. A job runs the app's code: it holds
+# contents: read and, when the caller passes them, the Docker Hub secrets its
+# pulls log in with, and nothing else.
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label of every job.
+        type: string
+        default: ubuntu-26.04
+      ids:
+        description: The app ids to test, a JSON array of blueprints/<id> folder names.
+        type: string
+        required: true
+      sha:
+        description: The commit of the caller tested; empty is the event's.
+        type: string
+        default: ''
+    secrets:
+      DOCKERHUB_USERNAME:
+        description: Docker Hub user the harness pulls images as.
+        required: false
+      DOCKERHUB_TOKEN:
+        description: A read-only Docker Hub access token of DOCKERHUB_USERNAME.
+        required: false
+
+permissions: {}
+
+jobs:
+  app:
+    name: app-tests (${{ matrix.id }})
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        id: ${{ fromJSON(inputs.ids) }}
+    env:
+      ID: ${{ matrix.id }}
+    steps:
+      - name: App id
+        id: app
+        # The id names folders and the artifact: the plain form of an app id
+        # (catena-admin payload/engines/apprepo), or the job stops here.
+        run: |
+          if [[ ! "$ID" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]]; then
+            echo "::error::the id is not an app id: a-z, 0-9 and dashes, 63 at most"
+            exit 1
+          fi
+      - name: Check out the caller
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          ref: ${{ inputs.sha }}
+          path: ws/apps
+          fetch-depth: 0 # the app's tags: the update legs start from earlier ones
+          persist-credentials: false
+      - name: Check out the CI code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .catena-ci
+          persist-credentials: false
+      # The release fetcher a server's install runs, from catena-ce's default
+      # branch: it reads the registry, not the tree it ships in.
+      - name: Check out catena-ce
+        uses: ./.catena-ci/.github/actions/checkout-sibling
+        with:
+          repository: catenahq/catena-ce
+          path: ws/catena-ce
+          tip: 'true'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: "26"
+      - name: Install the release check
+        run: npm ci --prefix .catena-ci/scripts/ci --ignore-scripts --no-audit --no-fund
+      - name: Newest release
+        id: release
+        # The highest vX.Y.Z tag, resolved to its digest; the config file named
+        # does not exist, so no host pin applies.
+        run: |
+          set -euo pipefail
+          ref="$(python3 ws/catena-ce/ansible/helpers/fetch_release.py --resolve-only --config "$RUNNER_TEMP/no-host-config.json")"
+          node .catena-ci/scripts/ci/app-tests-release.mjs --compose "ws/apps/blueprints/$ID/docker-compose.yml" --release "$ref"
+          echo "image=$ref" >> "$GITHUB_OUTPUT"
+      - name: Install the release
+        # The payload goes in with its own installer, which puts the units in
+        # place and enables none; the catena-ce tree goes where catena-app-test
+        # reads Keycloak's render script and extension.
+        env:
+          IMAGE: ${{ steps.release.outputs.image }}
+        run: |
+          set -euo pipefail
+          image="$RUNNER_TEMP/catena-image"
+          python3 ws/catena-ce/ansible/helpers/fetch_release.py --image "$IMAGE" --dest "$image"
+          payload="$image/usr/local/share/catena-ee"
+          if [ ! -f "$payload/bin/catena-app-test" ]; then
+            echo "::error::$IMAGE has no catena-app-test"
+            exit 1
+          fi
+          sudo rm -rf /usr/local/share/catena-ce
+          sudo cp -R "$image/usr/local/share/catena-ce" /usr/local/share/catena-ce
+          folder="$(sudo bash "$payload/install-ee-payload.sh" --stage | tail -n 1)"
+          sudo bash "$folder/install-ee-payload.sh" --flip
+          rm -rf "$image"
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: 0.13.10
+          enable-cache: false
+      - name: Keycloak's python
+        id: python
+        # Keycloak's render script (catena-ce
+        # ansible/reconcile/roles/keycloak/render_throwaway_realm.py) needs
+        # jinja2 and PyYAML; this environment holds them at the versions of
+        # catena-ce ansible/uv.lock.
+        run: |
+          set -euo pipefail
+          venv="$RUNNER_TEMP/keycloak-python"
+          uv venv --python python3 "$venv"
+          uv pip install --python "$venv/bin/python" jinja2==3.1.6 markupsafe==3.0.4 pyyaml==6.0.3
+          echo "python=$venv/bin/python" >> "$GITHUB_OUTPUT"
+      - name: Docker Hub login
+        # root's login, because the harness pulls as root.
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "no DOCKERHUB_USERNAME and DOCKERHUB_TOKEN secrets passed: images are pulled anonymously"
+            exit 0
+          fi
+          echo "$DOCKERHUB_TOKEN" | sudo docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+      - name: Single-node swarm
+        run: sudo docker swarm init
+      - name: catena-app-test
+        # Exit 0 every leg passed; anything else fails the job: 1 a leg failed,
+        # 2 bad input, 3 no verdict (the host), 4 the host's setup is wrong.
+        env:
+          IMAGE: ${{ steps.release.outputs.image }}
+          PYTHON: ${{ steps.python.outputs.python }}
+        run: |
+          set +e -uo pipefail # the step reads the harness's exit code itself
+          result="$RUNNER_TEMP/app-tests"
+          mkdir -p "$result/$ID"
+          sudo catena-app-test run --app "$ID" --repository "$GITHUB_WORKSPACE/ws/apps" --result "$result" \
+            --image "$IMAGE" --python "$PYTHON" 2>&1 | tee "$result/$ID/run.log"
+          code="${PIPESTATUS[0]}"
+          case "$code" in
+            0) echo "every leg passed" ;;
+            1) echo "::error::a leg failed" ;;
+            2) echo "::error::catena-app-test refused its input" ;;
+            3) echo "::error::no verdict: the host failed, not the app; this is not a pass" ;;
+            4) echo "::error::the runner's setup is wrong for this app" ;;
+            *) echo "::error::catena-app-test ended with $code" ;;
+          esac
+          exit "$code"
+      - name: Job summary
+        if: always() && steps.app.outcome == 'success'
+        run: |
+          summary="$RUNNER_TEMP/app-tests/$ID/summary.md"
+          if [ -f "$summary" ]; then
+            cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "$ID: the job ended before catena-app-test wrote a summary" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the result
+        if: always() && steps.app.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-tests-${{ matrix.id }}
+          path: ${{ runner.temp }}/app-tests
+          retention-days: 7
+          if-no-files-found: warn
