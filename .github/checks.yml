@@ -2,5 +2,5 @@ gates:
   duplication: true
 checks:
   test:
-    tools: {node: 26.13.1}
+    tools: {node: 26.13.1, uv: 0.13.10}
 scan: {}

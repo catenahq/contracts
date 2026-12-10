@@ -405,6 +405,112 @@ pulls anonymously. A failed `scan-daily` opens an issue labelled `scan`, or
 comments on the open one.
 No scan job receives `CATENA_EE_READ_TOKEN`.
 
+## App-tests workflow
+
+`.github/workflows/app-tests.yml` is the reusable workflow a repository of
+apps calls to prove its apps on the Catena code that runs them, with no Catena
+server. The caller's workflow holds the triggers and grants the permissions:
+
+```yaml
+jobs:
+  app-tests:
+    uses: catenahq/contracts/.github/workflows/app-tests.yml@main
+    permissions:
+      contents: read
+      actions: read
+    with:
+      runs-on: catena-ci           # default ubuntu-26.04
+      ids: '["gatus", "erpnext"]'  # a JSON array of blueprints/<id> folder names; [] for no app
+      sha: <40-hex commit>         # the commit tested; it gets the status app-tests
+      ref: <branch>                # the branch the commit is on
+      attempt: 1                   # default 1; the retry event carries the next one
+      prior: ''                    # default empty; the retry event carries it
+      carry: ''                    # default empty; a run of the caller that passed the same change
+      post-status: true            # default true; false posts no commit status
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}   # optional
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}         # optional
+      RENOVATE_APP_CLIENT_ID: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+      RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+```
+
+One job per id, `app-tests (<id>)`, on the `runs-on` label, with a 90-minute
+limit and `contents: read`, unless `carry` is set or `ids` is empty:
+
+- checks the caller out at `sha` with its tags under `ws/apps`, contracts at
+  `job.workflow_sha` under `.catena-ci/`, and catena-ce's default branch under
+  `ws/catena-ce` (checkout-sibling with `tip`);
+- resolves the newest Catena release, the highest `vX.Y.Z` tag of
+  `ghcr.io/catenahq/catena-admin`, to its digest with catena-ce
+  `ansible/helpers/fetch_release.py --resolve-only`, and fails when the app's
+  `requires_catena` (its compose block `x-catena`) is above it
+  (`scripts/ci/app-tests-release.mjs`);
+- unpacks that image's payload and catena-ce tree with the same fetcher,
+  installs the payload with its own `install-ee-payload.sh --stage` then
+  `--flip`, and copies the catena-ce tree to `/usr/local/share/catena-ce`;
+- makes a uv environment with jinja2, MarkupSafe and PyYAML at the versions of
+  catena-ce `ansible/uv.lock`, for Keycloak's render script;
+- logs root in to Docker Hub when the caller passes both secrets, else pulls
+  anonymously;
+- runs `docker swarm init`, then `sudo catena-app-test run --app <id>
+  --repository ws/apps --result <dir> --image <release@digest> --python <the
+  environment's python>`;
+- writes the app's `summary.md` to the job summary and uploads `<id>/result.json`,
+  `<id>/summary.md` and `<id>/run.log` (the command's log) as the artifact
+  `app-tests-<id>`, kept 7 days.
+
+The job passes on exit code 0 only. 1 is a failed leg, 2 bad input, 3 no
+verdict (the host failed, not the app) and 4 a runner whose setup is wrong for
+the app; each fails the job, so no verdict never reads as a pass. A job that
+fails with no `result.json` (the release check refused the app, the harness
+wrote none, a step before it failed) uploads one that holds only the exit code
+and the reason: 2 when the app cannot run, else 3.
+
+Then one job, `verdict`, with `contents: read` and `actions: read`, which runs
+no code of the caller:
+
+- downloads the artifacts and runs `app_tests/combine.py` over them with the
+  ids, `attempt`, `prior` and the ids whose job was cancelled, read from the
+  run's jobs. The verdict, first match wins: a failing app, in this attempt or
+  in `prior`, is `failure`; a setup fault or a cancelled job is `error`; apps
+  with no result are `pending` and sent again, and `error` at the third
+  attempt; else `success`; an empty `ids` is `success`, "no app in scope". Its
+  summary goes to the job summary. With `carry` it reads no artifact: `carry`
+  must be a run of the caller's repository, for exactly one id at attempt 1.
+  The verdict is `success`, its description names the carried run (`passed 1
+  app(s): <id> (the same change as run <n>)`), and every link below is the
+  carried run's. A failure is never carried;
+- posts the verdict as the commit status `app-tests` on `sha`, with the run as
+  its link, unless `post-status` is false; a verdict job that fails before the
+  verdict posts `error`. "no app in scope" never replaces an `app-tests`
+  verdict the commit already has;
+- on the default branch, opens or updates the issue `app-tests failing:
+  <id>` (label `app:<id>`) of each failing app with its failed legs and the
+  tail of their detail, and closes the open issue of each app that passed
+  (`app_tests/report_failure.py`);
+- sends the event `app-test` to the caller with `client_payload` `{sha, ref,
+  ids, attempt, prior, post_status}` (`ids` a JSON array, `attempt` the next
+  one, `prior` every verdict so far as `a:pass,b:fail`, `post_status` the
+  string `true` or `false`) for the apps with no result, up to
+  the third attempt. On the default branch an app whose `blueprints/<id>` has
+  a commit after `sha` is dropped: a later run tests that commit;
+- on the default branch, sends the event `app-passed` with `client_payload`
+  `{sha, apps, run}` (`apps` comma-separated, `run` the run's link) for the
+  apps that passed, for the caller to tag;
+- fails on `failure` and `error`.
+
+Each call is made with a token of the caller's GitHub App
+(`RENOVATE_APP_CLIENT_ID`), minted in the step before it for the caller's
+repository with the one permission the call needs: statuses, issues or
+contents. The caller grants the run's own token reads only.
+
+`app_tests/` holds the Python of the verdict job, on the standard library
+alone; `pyproject.toml` and `uv.lock` make its uv project, run with `uv run
+--locked`. `tests/` holds its unit tests, which `bash ci/run test` runs.
+`scripts/ci/app-tests-release.test.mjs` runs the release check over compose
+blocks with a floor below, at and above the release, none, and one that is not
+`X.Y.Z`.
+
 `.github/actions/scanctl` builds scanctl into `$RUNNER_TEMP/bin/scanctl` with
 `go build`: `sha` checks catenahq/scanctl out under `.scanctl-src`, `self:
 'true'` builds `ws/scanctl`. Go comes from the go.mod of the tree it builds.
