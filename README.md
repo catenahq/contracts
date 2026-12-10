@@ -409,6 +409,47 @@ No scan job receives `CATENA_EE_READ_TOKEN`.
 `go build`: `sha` checks catenahq/scanctl out under `.scanctl-src`, `self:
 'true'` builds `ws/scanctl`. Go comes from the go.mod of the tree it builds.
 
+## App update workflow
+
+`.github/workflows/apps-renovate.yml` is the reusable workflow that runs self-hosted Renovate
+for an app repository (catena-templates, ops-templates). The caller holds the triggers and
+the permissions, and pins a contracts commit like `pr.yml`:
+
+```yaml
+name: apps-renovate
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  renovate:
+    uses: catenahq/contracts/.github/workflows/apps-renovate.yml@<40-hex sha> # <branch>
+    with: {runs-on: ubuntu-26.04}
+    secrets:
+      RENOVATE_APP_CLIENT_ID: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+      RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+      DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+      DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+```
+
+The input `runs-on` (default `ubuntu-26.04`) is the runner label: a private repository passes
+its own. The input `allowed-commands` is the JSON array of regular expressions Renovate may
+run as `postUpgradeTasks`; its default is `uv run --locked build/render.py` and
+`uv run --locked build/renovate_rules.py`, the catena-templates render. The secrets
+`RENOVATE_APP_CLIENT_ID` and `RENOVATE_APP_PRIVATE_KEY` mint the GitHub App token that pushes
+branches and opens pull requests, scoped to the caller's repository; `DOCKER_USERNAME` and
+`DOCKER_PASSWORD` are optional and log Renovate in to Docker Hub for the tag lists. One run
+per caller repository at a time; a queued run waits and a running one is never cancelled.
+
+The caller's `renovate.json` extends the preset `renovate/apps.json`
+(`github>catenahq/contracts//renovate/apps`) and names its own `postUpgradeTasks`, with
+`installTools` for the tools the commands need. The preset reads each
+`blueprints/*/services.yml` with the docker-compose manager, ignores the generated
+`blueprints/*/docker-compose.yml`, sets no release age, merges nothing, opens a pull request
+per major version, and allows 10 new pull requests an hour and 40 open at once. The branch of
+an app is the group its generated rules name (`groupName` is the app id).
+
 ## CODEOWNERS
 
 `.github/CODEOWNERS` requests the owner's review of the paths that decide what

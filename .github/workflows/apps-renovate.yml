@@ -1,0 +1,94 @@
+name: apps-renovate
+
+# Self-hosted Renovate for one app repository (catena-templates, ops-templates). The caller
+# holds the triggers (a schedule and workflow_dispatch) and calls this file; the caller's
+# renovate.json extends the preset renovate/apps.json of this repository (README.md,
+# "App update workflow").
+#
+# Renovate runs in a container with the caller's GitHub App token, reads the app files,
+# opens one pull request per app, and re-renders the generated files of a changed app with
+# the post-upgrade commands the caller's renovate.json names; allowed-commands lists the
+# ones this run may execute.
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label of the job; a private caller passes its own runner.
+        type: string
+        required: false
+        default: ubuntu-26.04
+      allowed-commands:
+        description: JSON array of regular expressions; a postUpgradeTasks command that matches none does not run.
+        type: string
+        required: false
+        default: '["^uv run --locked build/render\\.py$","^uv run --locked build/renovate_rules\\.py$"]'
+    secrets:
+      RENOVATE_APP_CLIENT_ID:
+        description: Client ID of the GitHub App that pushes branches and opens pull requests.
+        required: true
+      RENOVATE_APP_PRIVATE_KEY:
+        description: PEM private key of that App.
+        required: true
+      DOCKER_USERNAME:
+        description: Docker Hub user Renovate lists image tags with; without it the lists are anonymous.
+        required: false
+      DOCKER_PASSWORD:
+        description: Docker Hub access token of DOCKER_USERNAME.
+        required: false
+
+permissions: {}
+
+jobs:
+  renovate:
+    runs-on: ${{ inputs.runs-on }}
+    permissions: {}
+    # One run per caller at a time: a queued run waits, a running one is never cancelled.
+    concurrency:
+      group: apps-renovate-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Mint the GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          # Renovate's GitHub App permissions (docs.renovatebot.com/modules/platform/github),
+          # less the merge queue, Dependabot alerts and organization members it does not use here.
+          permission-administration: read
+          permission-checks: write
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-statuses: write
+          permission-workflows: write
+      # An empty secret would reach Renovate as an empty credential, so each is exported only when set.
+      - name: Docker Hub credentials
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: |
+          if [ -n "$DOCKER_USERNAME" ] && [ -n "$DOCKER_PASSWORD" ]; then
+            {
+              echo "DOCKER_USERNAME=$DOCKER_USERNAME"
+              echo "DOCKER_PASSWORD=$DOCKER_PASSWORD"
+            } >> "$GITHUB_ENV"
+          else
+            echo "No Docker Hub credentials: image tags are listed anonymously."
+          fi
+      - name: Run Renovate
+        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
+        with:
+          additional-env-list: |
+            DOCKER_USERNAME
+            DOCKER_PASSWORD
+        env:
+          RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
+          RENOVATE_PLATFORM: github
+          RENOVATE_REPOSITORIES: '["${{ github.repository }}"]'
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_DETECT_HOST_RULES_FROM_ENV: "true"
+          RENOVATE_ALLOWED_COMMANDS: ${{ inputs.allowed-commands }}
