@@ -3,6 +3,8 @@
 !*.env.example
 
 node_modules/
+.venv/
+__pycache__/
 dist/
 *.tsbuildinfo
 

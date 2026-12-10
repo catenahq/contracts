@@ -1,0 +1,10 @@
+[project]
+name = "catena-contracts-tools"
+version = "0.1.0"
+description = "The Python tools of the shared workflows: the app-tests verdict (app_tests/)"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+# Nothing is built or installed: the tools run in place from the checkout, on the standard library.
+package = false

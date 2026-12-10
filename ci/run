@@ -7,9 +7,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 case "${1:-}" in
   test)
     # The brand smoke test, the JSON artifacts and the tests of every script,
-    # with the YAML parser the CI scripts load.
+    # with the YAML parser the CI scripts load, then the tests of the Python
+    # tools (app_tests/).
     npm ci --prefix scripts/ci --ignore-scripts --no-audit --no-fund
     npm test
+    uv run --locked python -m unittest discover -s tests -t .
     ;;
   *)
     echo "ci/run: unknown check '${1:-}' (checks: test)" >&2

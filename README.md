@@ -407,7 +407,7 @@ No scan job receives `CATENA_EE_READ_TOKEN`.
 
 `.github/workflows/app-tests.yml` is the reusable workflow a repository of
 apps calls to prove its apps on the Catena code that runs them, with no Catena
-server. The caller's workflow holds the triggers and the permissions:
+server. The caller's workflow holds the triggers and grants the permissions:
 
 ```yaml
 jobs:
@@ -415,13 +415,19 @@ jobs:
     uses: catenahq/contracts/.github/workflows/app-tests.yml@main
     permissions:
       contents: read
+      actions: read
     with:
       runs-on: catena-ci           # default ubuntu-26.04
       ids: '["gatus", "erpnext"]'  # a JSON array of blueprints/<id> folder names
-      sha: <40-hex commit>         # default the event's commit
+      sha: <40-hex commit>         # the commit tested; it gets the status app-tests
+      ref: <branch>                # the branch the commit is on
+      attempt: 1                   # default 1; the retry event carries the next one
+      prior: ''                    # default empty; the retry event carries it
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}   # optional
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}         # optional
+      RENOVATE_APP_CLIENT_ID: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+      RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
 ```
 
 One job per id, `app-tests (<id>)`, on the `runs-on` label, with a 90-minute
@@ -451,9 +457,44 @@ limit and `contents: read`:
 
 The job passes on exit code 0 only. 1 is a failed leg, 2 bad input, 3 no
 verdict (the host failed, not the app) and 4 a runner whose setup is wrong for
-the app; each fails the job, so no verdict never reads as a pass.
-`result.json` in the artifact tells them apart.
+the app; each fails the job, so no verdict never reads as a pass. A job that
+fails with no `result.json` (the release check refused the app, the harness
+wrote none, a step before it failed) uploads one that holds only the exit code
+and the reason: 2 when the app cannot run, else 3.
 
+Then one job, `verdict`, with `contents: read` and `actions: read`, which runs
+no code of the caller:
+
+- downloads the artifacts and runs `app_tests/combine.py` over them with the
+  ids, `attempt`, `prior` and the ids whose job was cancelled, read from the
+  run's jobs. The verdict, first match wins: a failing app, in this attempt or
+  in `prior`, is `failure`; a setup fault or a cancelled job is `error`; apps
+  with no result are `pending` and sent again, and `error` at the third
+  attempt; else `success`. Its summary goes to the job summary;
+- posts the verdict as the commit status `app-tests` on `sha`, with the run as
+  its link; a verdict job that fails before the verdict posts `error`;
+- on the default branch, opens or updates the issue `app-tests failing:
+  <id>` (label `app:<id>`) of each failing app with its failed legs and the
+  tail of their detail, and closes the open issue of each app that passed
+  (`app_tests/report_failure.py`);
+- sends the event `app-test` to the caller with `client_payload` `{sha, ref,
+  ids, attempt, prior}` (`ids` a JSON array, `attempt` the next one, `prior`
+  every verdict so far as `a:pass,b:fail`) for the apps with no result, up to
+  the third attempt. On the default branch an app whose `blueprints/<id>` has
+  a commit after `sha` is dropped: a later run tests that commit;
+- on the default branch, sends the event `app-passed` with `client_payload`
+  `{sha, apps, run}` (`apps` comma-separated, `run` the run's link) for the
+  apps that passed, for the caller to tag;
+- fails on `failure` and `error`.
+
+Each call is made with a token of the caller's GitHub App
+(`RENOVATE_APP_CLIENT_ID`), minted in the step before it for the caller's
+repository with the one permission the call needs: statuses, issues or
+contents. The caller grants the run's own token reads only.
+
+`app_tests/` holds the Python of the verdict job, on the standard library
+alone; `pyproject.toml` and `uv.lock` make its uv project, run with `uv run
+--locked`. `tests/` holds its unit tests, which `bash ci/run test` runs.
 `scripts/ci/app-tests-release.test.mjs` runs the release check over compose
 blocks with a floor below, at and above the release, none, and one that is not
 `X.Y.Z`.

@@ -1,19 +1,28 @@
 name: app-tests
 
 # The app-tests of a repository of apps. A caller's workflow holds the triggers
-# and calls this file with the commit, the app ids and its runner label; one
-# job per id makes its runner a single-node swarm with the payload of the newest
-# Catena release installed, runs catena-app-test (catena-admin
-# payload/engines/apptest) on the app, and uploads the app's result.json,
-# summary.md and run log as the artifact app-tests-<id> (README.md, "App-tests
-# workflow").
+# and calls this file with the commit, its branch, the app ids and its runner
+# label (README.md, "App-tests workflow").
 #
-# The release is the highest vX.Y.Z tag of ghcr.io/catenahq/catena-admin, the
-# one a server installs and updates to, read and unpacked by the release fetcher
-# of catena-ce (ansible/helpers/fetch_release.py); an app whose requires_catena
-# is above it fails before the harness runs. A job runs the app's code: it holds
-# contents: read and, when the caller passes them, the Docker Hub secrets its
-# pulls log in with, and nothing else.
+# app, one job per id, makes its runner a single-node swarm with the payload of
+# the newest Catena release installed, runs catena-app-test (catena-admin
+# payload/engines/apptest) on the app, and uploads the app's result.json,
+# summary.md and run log as the artifact app-tests-<id>. The release is the
+# highest vX.Y.Z tag of ghcr.io/catenahq/catena-admin, the one a server installs
+# and updates to, read and unpacked by the release fetcher of catena-ce
+# (ansible/helpers/fetch_release.py); an app whose requires_catena is above it
+# fails before the harness runs. The job runs the app's code: it holds contents:
+# read and, when the caller passes them, the Docker Hub secrets its pulls log in
+# with, and nothing else.
+#
+# verdict combines the artifacts into one verdict (app_tests/combine.py), posts
+# it as the commit status app-tests, and sends the event app-test to the
+# caller's repository again for the apps without a verdict, up to the third
+# attempt. On the default branch it also opens or updates the issue of each
+# failing app and closes the passing apps' (app_tests/report_failure.py), and
+# sends the event app-passed with the apps that passed. It runs no code of the
+# caller: it reads the artifacts as data, and it alone mints the GitHub App
+# tokens each of those calls needs.
 
 on:
   workflow_call:
@@ -27,7 +36,19 @@ on:
         type: string
         required: true
       sha:
-        description: The commit of the caller tested; empty is the event's.
+        description: The commit of the caller tested, 40 lowercase hex; it gets the status app-tests.
+        type: string
+        required: true
+      ref:
+        description: The caller's branch the commit is on.
+        type: string
+        required: true
+      attempt:
+        description: 1 for a first run; the retry the verdict sends counts up to 3.
+        type: number
+        default: 1
+      prior:
+        description: The verdicts of earlier attempts, a:pass,b:fail; empty for a first run.
         type: string
         default: ''
     secrets:
@@ -37,6 +58,12 @@ on:
       DOCKERHUB_TOKEN:
         description: A read-only Docker Hub access token of DOCKERHUB_USERNAME.
         required: false
+      RENOVATE_APP_CLIENT_ID:
+        description: The GitHub App whose tokens post the status, write the issues and send the events.
+        required: true
+      RENOVATE_APP_PRIVATE_KEY:
+        description: The private key of RENOVATE_APP_CLIENT_ID.
+        required: true
 
 permissions: {}
 
@@ -93,11 +120,20 @@ jobs:
       - name: Newest release
         id: release
         # The highest vX.Y.Z tag, resolved to its digest; the config file named
-        # does not exist, so no host pin applies.
+        # does not exist, so no host pin applies. An app no release reads is a
+        # failure of the app (exit code 2 in its result), not of the runner.
         run: |
           set -euo pipefail
           ref="$(python3 ws/catena-ce/ansible/helpers/fetch_release.py --resolve-only --config "$RUNNER_TEMP/no-host-config.json")"
-          node .catena-ci/scripts/ci/app-tests-release.mjs --compose "ws/apps/blueprints/$ID/docker-compose.yml" --release "$ref"
+          if ! check="$(node .catena-ci/scripts/ci/app-tests-release.mjs --compose "ws/apps/blueprints/$ID/docker-compose.yml" --release "$ref" 2>&1)"; then
+            echo "$check"
+            {
+              echo "NO_RESULT_CODE=2"
+              echo "NO_RESULT_REASON=${check##*app-tests-release: }"
+            } >> "$GITHUB_ENV"
+            exit 1
+          fi
+          echo "$check"
           echo "image=$ref" >> "$GITHUB_OUTPUT"
       - name: Install the release
         # The payload goes in with its own installer, which puts the units in
@@ -170,7 +206,28 @@ jobs:
             4) echo "::error::the runner's setup is wrong for this app" ;;
             *) echo "::error::catena-app-test ended with $code" ;;
           esac
+          if [ "$code" != 0 ] && [ ! -f "$result/$ID/result.json" ]; then
+            case "$code" in 1 | 2 | 4) ;; *) code=3 ;; esac
+            {
+              echo "NO_RESULT_CODE=$code"
+              echo "NO_RESULT_REASON=catena-app-test ended with no result.json; its log is run.log in the artifact"
+            } >> "$GITHUB_ENV"
+          fi
           exit "$code"
+      # A job that failed with no result.json gets one the verdict reads by its
+      # exit code: 2 the app cannot run, else no verdict (3 when no step named
+      # one). A cancelled job, or one past its time limit, records nothing: the
+      # verdict reads its conclusion.
+      - name: Record a job that ended with no result
+        if: failure() && steps.app.outcome == 'success'
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/app-tests/$ID"
+          if [ -f "$dir/result.json" ]; then exit 0; fi
+          mkdir -p "$dir"
+          jq -n --argjson code "${NO_RESULT_CODE:-3}" \
+            --arg why "${NO_RESULT_REASON:-the job failed before catena-app-test ran}" \
+            '{exit_code: $code, status: $why, apps: []}' > "$dir/result.json"
       - name: Job summary
         if: always() && steps.app.outcome == 'success'
         run: |
@@ -188,3 +245,203 @@ jobs:
           path: ${{ runner.temp }}/app-tests
           retention-days: 7
           if-no-files-found: warn
+
+  verdict:
+    needs: app
+    if: ${{ !cancelled() }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: read # the repository's default branch
+      actions: read # the run's jobs, to tell a cancelled one from a lost one
+    env:
+      SHA: ${{ inputs.sha }}
+      REF: ${{ inputs.ref }}
+      IDS: ${{ inputs.ids }}
+      ATTEMPT: ${{ inputs.attempt }}
+      PRIOR: ${{ inputs.prior }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Inputs
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha is not 40 lowercase hex"; exit 1; }
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ && "$REF" != *..* ]] || { echo "::error::ref is not a plain branch name"; exit 1; }
+          [[ "$ATTEMPT" =~ ^[1-3]$ ]] || { echo "::error::attempt is not 1, 2 or 3"; exit 1; }
+          apps="$(jq -r 'if type == "array" and length > 0 and all(.[]; type == "string") then join(",")
+            else error("ids is not a JSON array of app ids") end' <<< "$IDS")"
+          default="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
+          echo "apps=$apps" >> "$GITHUB_OUTPUT"
+          echo "default-branch=$([ "$REF" = "$default" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Check out the CI code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .catena-ci
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: 0.13.10
+          enable-cache: false
+      # The artifacts merged into one folder, each app's files in results/<id>/.
+      # A download that finds nothing leaves every app without a verdict, which
+      # combine reports as such, never as a pass.
+      - name: Download the results
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: app-tests-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/results
+      # An app job cancelled before it reported uploaded nothing, as a lost one
+      # does; its conclusion tells them apart. A caller's job name prefixes the
+      # name of a job of this workflow ("<caller job> / app-tests (<id>)").
+      - name: Combine the results into one verdict
+        id: combine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPS: ${{ steps.inputs.outputs.apps }}
+        run: |
+          set -euo pipefail
+          results="$RUNNER_TEMP/results"
+          combined="$RUNNER_TEMP/combined"
+          mkdir -p "$results"
+          cancelled="$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion == "cancelled") | .name
+              | capture("(^|/ )app-tests \\((?<id>[a-z0-9-]+)\\)$").id' \
+            | paste -sd, -)" || {
+            # Without the conclusions a job that uploaded nothing counts as lost and is sent again.
+            echo "::warning::the run's jobs could not be read"; cancelled=""
+          }
+          uv run --locked --directory "$GITHUB_WORKSPACE/.catena-ci" python -m app_tests.combine \
+            --sha "$SHA" --apps "$APPS" --results "$results" --attempt "$ATTEMPT" --prior "$PRIOR" \
+            --cancelled "$cancelled" --out "$combined"
+          cat "$combined/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          v="$combined/verdict.json"
+          {
+            echo "state=$(jq -r .state "$v")"
+            echo "description=$(jq -r .description "$v")"
+            echo "retry=$(jq -r .retry "$v")"
+            echo "prior=$(jq -r .prior "$v")"
+            echo "passed=$(jq -r '[.apps[] | select(.ok) | .app] | join(",")' "$combined/result.json")"
+          } >> "$GITHUB_OUTPUT"
+      - name: Mint a token that can post the status
+        id: token-status
+        if: ${{ !cancelled() && steps.inputs.outcome == 'success' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          permission-statuses: write
+      - name: Post the verdict
+        if: ${{ !cancelled() && steps.token-status.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.token-status.outputs.token }}
+          STATE: ${{ steps.combine.outputs.state }}
+          TEXT: ${{ steps.combine.outputs.description }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+            -f "state=${STATE:-error}" -f context=app-tests -f "target_url=$RUN_URL" \
+            -f "description=${TEXT:-no verdict: the verdict job failed}"
+      # An app's issue tracks the default branch: a branch's failures show on its pull request.
+      - name: Mint a token that can write the issues
+        id: token-issues
+        if: ${{ !cancelled() && steps.combine.outcome == 'success' && steps.inputs.outputs.default-branch == 'true' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          permission-issues: write
+      - name: Report the failures to the app issues, close the passes'
+        if: ${{ !cancelled() && steps.token-issues.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.token-issues.outputs.token }}
+        run: |
+          uv run --locked --directory "$GITHUB_WORKSPACE/.catena-ci" python -m app_tests.report_failure \
+            --result "$RUNNER_TEMP/combined/result.json" --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL"
+      - name: Mint a token that can send events
+        id: token-events
+        if: >-
+          ${{ !cancelled() && steps.combine.outcome == 'success' && (steps.combine.outputs.retry != ''
+          || (steps.combine.outputs.passed != '' && steps.inputs.outputs.default-branch == 'true')) }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      # On the default branch an app whose last change is a commit after SHA is
+      # superseded: a tag cannot use its verdict, and the caller sends the newer
+      # change. The last change of an app is the newest commit of the branch that
+      # touches blueprints/<app>; SHA is the last change when that commit is SHA
+      # or one of its ancestors.
+      - name: Drop the apps the default branch has moved past
+        id: current
+        if: ${{ !cancelled() && steps.token-events.outcome == 'success' && steps.combine.outputs.retry != '' }}
+        env:
+          GH_TOKEN: ${{ steps.token-events.outputs.token }}
+          RETRY: ${{ steps.combine.outputs.retry }}
+          DEFAULT_BRANCH: ${{ steps.inputs.outputs.default-branch }}
+        run: |
+          set -euo pipefail
+          kept=()
+          for app in ${RETRY//,/ }; do
+            superseded=""
+            if [ "$DEFAULT_BRANCH" = true ]; then
+              path="blueprints/$app"
+              # An answer that cannot be read keeps the app: a retry too many costs a run, a lost one a verdict.
+              newest="$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$REF&path=$path&per_page=1" \
+                --jq '.[0].sha // empty')" \
+                || { echo "::warning::$app: the last change of $path could not be read; kept"; kept+=("$app"); continue; }
+              if [ -n "$newest" ] && [ "$newest" != "$SHA" ]; then
+                state="$(gh api "repos/$GITHUB_REPOSITORY/compare/$newest...$SHA" --jq .status)" \
+                  || { echo "::warning::$app: $newest could not be compared with $SHA; kept"; kept+=("$app"); continue; }
+                case "$state" in ahead | identical) ;; *) superseded="$path changed again in $newest" ;; esac
+              fi
+            fi
+            if [ -n "$superseded" ]; then
+              echo "$app: superseded, $superseded; no verdict, not sent again"
+              echo "$app: superseded, $superseded" >> "$GITHUB_STEP_SUMMARY"
+            else
+              kept+=("$app")
+            fi
+          done
+          echo "retry=$(IFS=,; echo "${kept[*]:-}")" >> "$GITHUB_OUTPUT"
+      - name: Send app-test again for the apps without a verdict
+        if: ${{ !cancelled() && steps.current.outputs.retry != '' }}
+        env:
+          GH_TOKEN: ${{ steps.token-events.outputs.token }}
+          RETRY: ${{ steps.current.outputs.retry }}
+          NEW_PRIOR: ${{ steps.combine.outputs.prior }}
+        run: |
+          set -euo pipefail
+          jq -n --arg sha "$SHA" --arg ref "$REF" --arg ids "$RETRY" --arg prior "$NEW_PRIOR" \
+            --argjson attempt "$((ATTEMPT + 1))" \
+            '{event_type: "app-test", client_payload: {sha: $sha, ref: $ref,
+              ids: ($ids | split(",") | tojson), attempt: $attempt, prior: $prior}}' \
+            | gh api -X POST "repos/$GITHUB_REPOSITORY/dispatches" --input -
+      # A pass on the default branch is what a tag records.
+      - name: Send the apps that passed, to be tagged
+        if: >-
+          ${{ !cancelled() && steps.token-events.outcome == 'success' && steps.combine.outputs.passed != ''
+          && steps.inputs.outputs.default-branch == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.token-events.outputs.token }}
+          PASSED: ${{ steps.combine.outputs.passed }}
+        run: |
+          set -euo pipefail
+          jq -n --arg sha "$SHA" --arg apps "$PASSED" --arg run "$RUN_URL" \
+            '{event_type: "app-passed", client_payload: {sha: $sha, apps: $apps, run: $run}}' \
+            | gh api -X POST "repos/$GITHUB_REPOSITORY/dispatches" --input -
+      # A failure or an error is the job's too; pending is a retry in flight.
+      - name: Fail the job unless the verdict is a success or a retry
+        if: >-
+          ${{ !cancelled() && (steps.combine.outcome != 'success'
+          || steps.combine.outputs.state == 'failure' || steps.combine.outputs.state == 'error') }}
+        run: exit 1
