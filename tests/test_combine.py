@@ -17,17 +17,16 @@ from app_tests import combine, report_failure
 SHA = "a" * 40
 
 
-def entry(app, *legs, egress_added=()):
+def entry(app, *legs):
     """The app's entry of a result.json: legs are (name, status) pairs."""
     legs = legs or (("install", "pass"),)
     return {"app": app, "ok": all(s != "fail" for _, s in legs), "clone": "runner",
-            "egress_added": list(egress_added),
             "legs": [{"name": n, "status": s, "detail": f"{n} detail", "seconds": 1} for n, s in legs]}
 
 
 def doc(code, *entries, no_verdict=None, infra="", config="", status=""):
     return {"sha": SHA, "exit_code": code, "status": status, "infra_error": infra,
-            "config_error": config, "egress_added": {}, "no_verdict": no_verdict or {},
+            "config_error": config, "no_verdict": no_verdict or {},
             "apps": list(entries)}
 
 
@@ -160,11 +159,6 @@ class WhatStaysOutOfApps(unittest.TestCase):
         self.assertEqual(verdict["state"], "failure")
         self.assertEqual(verdict["description"], "failed: a (input)")
         self.assertEqual(result["apps"][0]["legs"][0]["detail"], why)
-
-    def test_the_egress_hosts_a_change_adds_are_gathered_per_app(self):
-        docs = {"a": doc(0, entry("a", egress_added=["evil.example.com"])), "b": passed("b")}
-        result, _ = run(["a", "b"], docs)
-        self.assertEqual(result["egress_added"], {"a": ["evil.example.com"]})
 
 
 class EarlierAttempts(unittest.TestCase):

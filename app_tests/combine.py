@@ -78,7 +78,7 @@ def _reason(doc: dict, app: str) -> str:
 
 
 def _bad_input(app: str, doc: dict) -> dict:
-    return {"app": app, "ok": False, "clone": "", "egress_added": [], "legs": [
+    return {"app": app, "ok": False, "clone": "", "legs": [
         {"name": "input", "status": FAIL, "detail": str(doc.get("status") or "bad input"),
          "seconds": 0}]}
 
@@ -107,7 +107,6 @@ def combine(sha: str, apps: list[str], docs: dict[str, dict | None], attempt: in
     entries: dict[str, dict] = {}
     none: dict[str, str] = {}
     faults: list[str] = []
-    added: dict[str, list[str]] = {}
     for app in sorted(set(apps)):
         doc = docs.get(app)
         if not isinstance(doc, dict) and app in cancelled:
@@ -120,8 +119,6 @@ def combine(sha: str, apps: list[str], docs: dict[str, dict | None], attempt: in
         code = doc.get("exit_code")
         if (entry := _entry(doc, app)) is not None:
             entries[app] = entry
-            if entry.get("egress_added"):
-                added[app] = list(entry["egress_added"])
         elif code == EXIT_BAD_INPUT:
             entries[app] = _bad_input(app, doc)
         elif code == EXIT_CONFIG:
@@ -160,7 +157,7 @@ def combine(sha: str, apps: list[str], docs: dict[str, dict | None], attempt: in
         code = EXIT_OK
     description = _one_line(text)
     result = {"sha": sha, "exit_code": code, "status": description, "infra_error": "",
-              "config_error": "", "egress_added": added, "no_verdict": none,
+              "config_error": "", "no_verdict": none,
               "setup_faults": faults, "apps": [entries[a] for a in sorted(entries)]}
     verdict = {"state": state, "description": description, "retry": ",".join(retry),
                "prior": format_prior(merged)}
@@ -178,8 +175,8 @@ def carried(sha: str, apps: list[str], attempt: int, repo: str, url: str) -> tup
     app = apps[0]
     description = _one_line(f"passed 1 app(s): {app} (the same change as run {match.group(1)})")
     result = {"sha": sha, "exit_code": EXIT_OK, "status": description, "infra_error": "",
-              "config_error": "", "egress_added": {}, "no_verdict": {}, "setup_faults": [],
-              "apps": [{"app": app, "ok": True, "clone": "", "egress_added": [], "legs": []}]}
+              "config_error": "", "no_verdict": {}, "setup_faults": [],
+              "apps": [{"app": app, "ok": True, "clone": "", "legs": []}]}
     verdict = {"state": SUCCESS, "description": description, "retry": "", "prior": format_prior({app: PASS})}
     return result, verdict
 
