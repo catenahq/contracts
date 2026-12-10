@@ -32,8 +32,9 @@ screenshots/
 - Every page has one image per language and theme, so four files, each
   1920 px wide.
 
-A test bench scenario in catenahq/ops produces the images. The `pages` list
-is empty until a page is added.
+The test bench in catenahq/ops writes pages.json and the images: its page
+list is ops `automation/test_bench/orchestrator/screenshot_pages.json`, and
+the procedure is ops `internal_docs/tools/runbooks/panel-screenshots.md`.
 
 ## Use
 
