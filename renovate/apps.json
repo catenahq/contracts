@@ -1,0 +1,17 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Image pins of an app catalog: the docker-compose manager reads each app's services.yml, one pull request per app (the group of the generated rules), nothing merges itself and no release waits for an age.",
+  "automerge": false,
+  "separateMultipleMajor": true,
+  "prHourlyLimit": 10,
+  "prConcurrentLimit": 40,
+  "docker-compose": {
+    "enabled": true,
+    "managerFilePatterns": ["/(^|/)blueprints/[^/]+/services\\.yml$/"]
+  },
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "blueprints/*/docker-compose.yml"
+  ]
+}
