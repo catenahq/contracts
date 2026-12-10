@@ -10,6 +10,7 @@
     "./brand/assets/*": "./brand/assets/*",
     "./brand/theme.css": "./brand/theme.css",
     "./brand/fonts.mjs": "./brand/fonts.mjs",
+    "./catalog/read.mjs": "./catalog/read.mjs",
     "./screenshots/*": "./screenshots/*",
     "./screenshots/index.mjs": "./screenshots/index.mjs",
     "./pricing/tiers.json": "./pricing/tiers.json",
@@ -23,11 +24,12 @@
   "files": [
     "brand",
     "screenshots",
+    "catalog",
     "pricing",
     "legal"
   ],
   "scripts": {
-    "test": "node brand/test.js && node scripts/validate-json.mjs && node scripts/validate-json.test.mjs &&node scripts/lib/yaml-comments.test.mjs && node scripts/lib/shell-comments.test.mjs && node scripts/gates.test.mjs && node scripts/check-repo-rules.test.mjs &&node scripts/new-failures-only.test.mjs && node scripts/resolve.test.mjs && node scripts/image-pin-pr.test.mjs && node scripts/check-core-app-names.test.mjs && node scripts/ci/checks-matrix.test.mjs && node scripts/ci/reuse.test.mjs && node scripts/check-screenshots.mjs && node scripts/check-screenshots.test.mjs",
+    "test": "node brand/test.js && node scripts/validate-json.mjs && node scripts/validate-json.test.mjs &&node scripts/lib/yaml-comments.test.mjs && node scripts/lib/shell-comments.test.mjs && node scripts/gates.test.mjs && node scripts/check-repo-rules.test.mjs &&node scripts/new-failures-only.test.mjs && node scripts/resolve.test.mjs && node scripts/image-pin-pr.test.mjs && node scripts/check-core-app-names.test.mjs && node scripts/ci/checks-matrix.test.mjs && node scripts/ci/reuse.test.mjs && node scripts/check-screenshots.mjs && node scripts/check-screenshots.test.mjs && node catalog/read.test.mjs",
     "check:unicode": "node scripts/check-unicode.mjs",
     "check:prose": "node scripts/check-prose.mjs"
   },

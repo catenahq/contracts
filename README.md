@@ -10,6 +10,7 @@ of each fact serves every repo.
 |-----------|----------|-------------------|
 | `brand/`  | Design tokens (CSS variables) + Conthrax wordmark binary + catena logo SVG | catenahq/website, catenahq/docs |
 | `screenshots/` | Panel screenshots per page, language and theme, the list of pages that are captured, and `screenshot(name, lang, theme)` to import one | catenahq/website, catenahq/docs (captured by a catenahq/ops test bench scenario) |
+| `catalog/` | `readCatalog()`: the app catalog of the sibling catena-templates checkout, for a site build | catenahq/website, catenahq/docs |
 | `pricing/`| Billing facts that are not an edition price: the a-la-carte hourly rate and its billing increment, and the Polar checkout link of each paid edition | catenahq/website (the pricing matrix's Subscribe buttons), catenahq/catena-admin (the Subscription section's checkout links) |
 | `legal/`  | Canonical MSA markdown + version pin (commit SHA) + effective date + published URL | catenahq/website (renders `/legal/master-agreement`) |
 | `default-apps/` | Wiring of the default apps (Beszel): stack, services, networks, ports, volumes, capabilities | catenahq/catena-ce, catenahq/catena-admin, catenahq/catena-templates, catenahq/ops |
