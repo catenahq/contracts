@@ -19,12 +19,24 @@ setup fault, anything else no verdict. Writes to `--out`:
 
 The state, first match wins: a failing app (also one of `--prior`) is `failure`, even while other
 apps are retried; a setup fault is `error`; apps without a verdict are `pending` and retried, and
-`error` at the third attempt; else `success`. Prints the description.
+`error` at the third attempt; else `success`. An empty `--apps` is `success`, "no app in scope".
+Prints the description.
+
+A change an earlier run of the repository already passed takes that pass instead of results:
+
+    python -m app_tests.combine --sha <40 hex> --apps a --attempt 1 --repo <owner/repository> \
+        --carried <run address> --out <folder>
+
+`--carried` is the address of that run, `https://github.com/<owner/repository>/actions/runs/<id>`
+of `--repo`, and `--results` is not read. It takes exactly one app at attempt 1. The app is
+listed as passed with no leg, so the failure report closes its issue; the description names the
+carried run, `prior` is the pass and `retry` is empty. A failure is never carried.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -155,15 +167,35 @@ def combine(sha: str, apps: list[str], docs: dict[str, dict | None], attempt: in
     return result, verdict
 
 
-def markdown(result: dict, verdict: dict) -> str:
+def carried(sha: str, apps: list[str], attempt: int, repo: str, url: str) -> tuple[dict, dict]:
+    """(result.json, verdict.json) of the one app of `apps` taking the pass of the run of `repo`
+    at `url`, which judged the same change."""
+    match = re.fullmatch(rf"https://github\.com/{re.escape(repo)}/actions/runs/(\d+)", url)
+    if not match:
+        raise ValueError(f"{url!r} is not the address of a run of {repo}")
+    if len(set(apps)) != 1 or attempt != 1:
+        raise ValueError("a carried pass takes exactly one app at attempt 1")
+    app = apps[0]
+    description = _one_line(f"passed 1 app(s): {app} (the same change as run {match.group(1)})")
+    result = {"sha": sha, "exit_code": EXIT_OK, "status": description, "infra_error": "",
+              "config_error": "", "egress_added": {}, "no_verdict": {}, "setup_faults": [],
+              "apps": [{"app": app, "ok": True, "clone": "", "egress_added": [], "legs": []}]}
+    verdict = {"state": SUCCESS, "description": description, "retry": "", "prior": format_prior({app: PASS})}
+    return result, verdict
+
+
+def markdown(result: dict, verdict: dict, carried_from: str = "") -> str:
     lines = [f"# app-tests {result['sha']}", "", f"{verdict['state']}: {verdict['description']}", ""]
+    if carried_from:
+        lines += [f"Carried from {carried_from}", ""]
     for app, why in result["no_verdict"].items():
         lines.append(f"- {app}: no verdict, {' '.join(why.split())[:300]}")
     if result["no_verdict"]:
         lines.append("")
     if verdict["retry"]:
         lines += [f"Running again: {verdict['retry']}", ""]
-    lines += ["Each app's legs are in the summary of its job and in its artifact `app-tests-<app>`.", ""]
+    if not carried_from and (result["apps"] or result["no_verdict"]):
+        lines += ["Each app's legs are in the summary of its job and in its artifact `app-tests-<app>`.", ""]
     return "\n".join(lines)
 
 
@@ -181,10 +213,12 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m app_tests.combine")
     p.add_argument("--sha", required=True)
     p.add_argument("--apps", default="", help="comma-separated ids of the apps that ran")
-    p.add_argument("--results", required=True, help="folder of the merged artifacts: one folder per app")
+    p.add_argument("--results", help="folder of the merged artifacts: one folder per app (not read with --carried)")
     p.add_argument("--attempt", type=int, required=True)
     p.add_argument("--prior", default="", help="verdicts of earlier attempts: a:pass,b:fail")
     p.add_argument("--cancelled", default="", help="comma-separated ids of the apps whose job was cancelled")
+    p.add_argument("--carried", default="", help="address of the run whose pass the same change takes")
+    p.add_argument("--repo", default="", help="OWNER/NAME of the repository whose run --carried names")
     p.add_argument("--out", required=True)
     args = p.parse_args(argv)
     apps = [a for a in args.apps.split(",") if a]
@@ -192,8 +226,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if not SHA.fullmatch(args.sha) or not all(SLUG.fullmatch(a) for a in apps + cancelled):
             raise ValueError("a sha or an app id is malformed")
-        result, verdict = combine(args.sha, apps, read_results(Path(args.results), apps),
-                                  args.attempt, parse_prior(args.prior), frozenset(cancelled))
+        if args.carried:
+            if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo):
+                raise ValueError("--carried needs --repo OWNER/NAME")
+            result, verdict = carried(args.sha, apps, args.attempt, args.repo, args.carried)
+        elif not args.results:
+            raise ValueError("--results is required unless --carried is given")
+        else:
+            result, verdict = combine(args.sha, apps, read_results(Path(args.results), apps),
+                                      args.attempt, parse_prior(args.prior), frozenset(cancelled))
     except ValueError as e:
         print(f"bad input: {e}", file=sys.stderr)
         return EXIT_BAD_INPUT
@@ -201,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     (out / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     (out / "verdict.json").write_text(json.dumps(verdict, indent=2) + "\n", encoding="utf-8")
-    (out / "summary.md").write_text(markdown(result, verdict), encoding="utf-8")
+    (out / "summary.md").write_text(markdown(result, verdict, args.carried), encoding="utf-8")
     print(verdict["description"])
     return EXIT_OK
 

@@ -23,6 +23,13 @@ name: app-tests
 # sends the event app-passed with the apps that passed. It runs no code of the
 # caller: it reads the artifacts as data, and it alone mints the GitHub App
 # tokens each of those calls needs.
+#
+# A caller that found the same change already passed passes that run as carry:
+# no app job runs, and the verdict job posts, reports and sends the carried
+# pass, each naming the carried run. A failure is never carried. An empty ids posts success
+# "no app in scope" unless the commit already has an app-tests verdict.
+# post-status false (a scheduled rotation) posts no status; the issues and the
+# events are the same, and the retry carries it.
 
 on:
   workflow_call:
@@ -32,7 +39,7 @@ on:
         type: string
         default: ubuntu-26.04
       ids:
-        description: The app ids to test, a JSON array of blueprints/<id> folder names.
+        description: The app ids to test, a JSON array of blueprints/<id> folder names; empty when the change touches no app.
         type: string
         required: true
       sha:
@@ -51,6 +58,14 @@ on:
         description: The verdicts of earlier attempts, a:pass,b:fail; empty for a first run.
         type: string
         default: ''
+      carry:
+        description: The address of a run of the caller's repository that passed the same change of the one app in ids; empty to run the apps.
+        type: string
+        default: ''
+      post-status:
+        description: false for a run that posts no commit status, such as a scheduled rotation.
+        type: boolean
+        default: true
     secrets:
       DOCKERHUB_USERNAME:
         description: Docker Hub user the harness pulls images as.
@@ -70,6 +85,8 @@ permissions: {}
 jobs:
   app:
     name: app-tests (${{ matrix.id }})
+    # A carried verdict, or a change of no app, has nothing to run.
+    if: ${{ inputs.carry == '' && join(fromJSON(inputs.ids), '') != '' }}
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 90
     permissions:
@@ -260,6 +277,8 @@ jobs:
       IDS: ${{ inputs.ids }}
       ATTEMPT: ${{ inputs.attempt }}
       PRIOR: ${{ inputs.prior }}
+      CARRY: ${{ inputs.carry }}
+      POST_STATUS: ${{ inputs.post-status }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Inputs
@@ -271,7 +290,7 @@ jobs:
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha is not 40 lowercase hex"; exit 1; }
           [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ && "$REF" != *..* ]] || { echo "::error::ref is not a plain branch name"; exit 1; }
           [[ "$ATTEMPT" =~ ^[1-3]$ ]] || { echo "::error::attempt is not 1, 2 or 3"; exit 1; }
-          apps="$(jq -r 'if type == "array" and length > 0 and all(.[]; type == "string") then join(",")
+          apps="$(jq -r 'if type == "array" and all(.[]; type == "string") then join(",")
             else error("ids is not a JSON array of app ids") end' <<< "$IDS")"
           default="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
           echo "apps=$apps" >> "$GITHUB_OUTPUT"
@@ -292,6 +311,7 @@ jobs:
       # A download that finds nothing leaves every app without a verdict, which
       # combine reports as such, never as a pass.
       - name: Download the results
+        if: inputs.carry == '' && steps.inputs.outputs.apps != ''
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -301,6 +321,7 @@ jobs:
       # An app job cancelled before it reported uploaded nothing, as a lost one
       # does; its conclusion tells them apart. A caller's job name prefixes the
       # name of a job of this workflow ("<caller job> / app-tests (<id>)").
+      # A carried pass is combine's to check; its run is the verdict's link.
       - name: Combine the results into one verdict
         id: combine
         env:
@@ -311,20 +332,27 @@ jobs:
           results="$RUNNER_TEMP/results"
           combined="$RUNNER_TEMP/combined"
           mkdir -p "$results"
-          cancelled="$(gh api --paginate \
-            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
-            --jq '.jobs[] | select(.conclusion == "cancelled") | .name
-              | capture("(^|/ )app-tests \\((?<id>[a-z0-9-]+)\\)$").id' \
-            | paste -sd, -)" || {
-            # Without the conclusions a job that uploaded nothing counts as lost and is sent again.
-            echo "::warning::the run's jobs could not be read"; cancelled=""
-          }
+          if [ -n "$CARRY" ]; then
+            args=(--repo "$GITHUB_REPOSITORY" --carried "$CARRY")
+            url="$CARRY"
+          else
+            cancelled="$(gh api --paginate \
+              "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+              --jq '.jobs[] | select(.conclusion == "cancelled") | .name
+                | capture("(^|/ )app-tests \\((?<id>[a-z0-9-]+)\\)$").id' \
+              | paste -sd, -)" || {
+              # Without the conclusions a job that uploaded nothing counts as lost and is sent again.
+              echo "::warning::the run's jobs could not be read"; cancelled=""
+            }
+            args=(--results "$results" --prior "$PRIOR" --cancelled "$cancelled")
+            url="$RUN_URL"
+          fi
           uv run --locked --directory "$GITHUB_WORKSPACE/.catena-ci" python -m app_tests.combine \
-            --sha "$SHA" --apps "$APPS" --results "$results" --attempt "$ATTEMPT" --prior "$PRIOR" \
-            --cancelled "$cancelled" --out "$combined"
+            --sha "$SHA" --apps "$APPS" --attempt "$ATTEMPT" "${args[@]}" --out "$combined"
           cat "$combined/summary.md" >> "$GITHUB_STEP_SUMMARY"
           v="$combined/verdict.json"
           {
+            echo "url=$url"
             echo "state=$(jq -r .state "$v")"
             echo "description=$(jq -r .description "$v")"
             echo "retry=$(jq -r .retry "$v")"
@@ -333,22 +361,34 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       - name: Mint a token that can post the status
         id: token-status
-        if: ${{ !cancelled() && steps.inputs.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.post-status && steps.inputs.outcome == 'success' }}
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
           permission-statuses: write
+      # A change of no app proves nothing: it never replaces a verdict the commit has.
       - name: Post the verdict
         if: ${{ !cancelled() && steps.token-status.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ steps.token-status.outputs.token }}
+          APPS: ${{ steps.inputs.outputs.apps }}
           STATE: ${{ steps.combine.outputs.state }}
           TEXT: ${{ steps.combine.outputs.description }}
+          URL: ${{ steps.combine.outputs.url || env.RUN_URL }}
         run: |
+          set -euo pipefail
+          if [ -z "$APPS" ] && [ "$STATE" = success ]; then
+            had="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" \
+              --jq '[.statuses[] | select(.context == "app-tests" and .state != "pending")] | length')"
+            if [ "$had" != 0 ]; then
+              echo "no app in scope: the commit keeps its app-tests verdict"
+              exit 0
+            fi
+          fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" \
-            -f "state=${STATE:-error}" -f context=app-tests -f "target_url=$RUN_URL" \
-            -f "description=${TEXT:-no verdict: the verdict job failed}"
+            -f "state=${STATE:-error}" -f context=app-tests -f "target_url=$URL" \
+            -f "description=${TEXT:-no verdict: the verdict job failed}" > /dev/null
       # An app's issue tracks the default branch: a branch's failures show on its pull request.
       - name: Mint a token that can write the issues
         id: token-issues
@@ -363,9 +403,10 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ steps.token-issues.outputs.token }}
+          URL: ${{ steps.combine.outputs.url }}
         run: |
           uv run --locked --directory "$GITHUB_WORKSPACE/.catena-ci" python -m app_tests.report_failure \
-            --result "$RUNNER_TEMP/combined/result.json" --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL"
+            --result "$RUNNER_TEMP/combined/result.json" --repo "$GITHUB_REPOSITORY" --run-url "$URL"
       - name: Mint a token that can send events
         id: token-events
         if: >-
@@ -422,9 +463,9 @@ jobs:
         run: |
           set -euo pipefail
           jq -n --arg sha "$SHA" --arg ref "$REF" --arg ids "$RETRY" --arg prior "$NEW_PRIOR" \
-            --argjson attempt "$((ATTEMPT + 1))" \
+            --arg post "$POST_STATUS" --argjson attempt "$((ATTEMPT + 1))" \
             '{event_type: "app-test", client_payload: {sha: $sha, ref: $ref,
-              ids: ($ids | split(",") | tojson), attempt: $attempt, prior: $prior}}' \
+              ids: ($ids | split(",") | tojson), attempt: $attempt, prior: $prior, post_status: $post}}' \
             | gh api -X POST "repos/$GITHUB_REPOSITORY/dispatches" --input -
       # A pass on the default branch is what a tag records.
       - name: Send the apps that passed, to be tagged
@@ -434,9 +475,10 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.token-events.outputs.token }}
           PASSED: ${{ steps.combine.outputs.passed }}
+          URL: ${{ steps.combine.outputs.url }}
         run: |
           set -euo pipefail
-          jq -n --arg sha "$SHA" --arg apps "$PASSED" --arg run "$RUN_URL" \
+          jq -n --arg sha "$SHA" --arg apps "$PASSED" --arg run "$URL" \
             '{event_type: "app-passed", client_payload: {sha: $sha, apps: $apps, run: $run}}' \
             | gh api -X POST "repos/$GITHUB_REPOSITORY/dispatches" --input -
       # A failure or an error is the job's too; pending is a retry in flight.

@@ -212,6 +212,34 @@ class TheDescription(unittest.TestCase):
                          ("success", "no app in scope", ""))
 
 
+RUN = "https://github.com/o/r/actions/runs/7"
+
+
+def carry(apps=("a",), attempt=1, url=RUN):
+    return combine.carried(SHA, list(apps), attempt, "o/r", url)
+
+
+class CarriedPasses(unittest.TestCase):
+    def test_a_carried_pass_names_the_run_and_lists_the_app_as_passed_so_its_issue_closes(self):
+        result, verdict = carry()
+        self.assertEqual(verdict, {"state": "success", "description": "passed 1 app(s): a (the same change as run 7)",
+                                   "retry": "", "prior": "a:pass"})
+        self.assertEqual(report_failure.passing_apps(result), ["a"])
+        self.assertEqual(result["exit_code"], 0)
+
+    def test_a_carry_that_breaks_a_rule_is_refused(self):
+        cases = [
+            ("two apps", {"apps": ("a", "b")}),
+            ("no app", {"apps": ()}),
+            ("a retry", {"attempt": 2}),
+            ("a run of another repository", {"url": "https://github.com/o/ops/actions/runs/7"}),
+            ("an address with more after the run", {"url": RUN + "/x"}),
+        ]
+        for name, kwargs in cases:
+            with self.subTest(name), self.assertRaises(ValueError):
+                carry(**kwargs)
+
+
 class TheCommandLine(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -248,6 +276,34 @@ class TheCommandLine(unittest.TestCase):
             with self.subTest(bad):
                 self.assertEqual(main([*bad, *base])[0], 2)
         self.assertFalse((self.tmp / "out").exists())
+
+    def test_a_carried_verdict_reads_no_results_and_names_the_run_in_the_summary(self):
+        out = self.tmp / "out"
+        code, printed = main(["--sha", SHA, "--apps", "a", "--attempt", "1", "--repo", "o/r",
+                              "--carried", RUN, "--out", str(out)])
+        self.assertEqual((code, printed.strip()), (0, "passed 1 app(s): a (the same change as run 7)"))
+        self.assertIn(f"Carried from {RUN}", (out / "summary.md").read_text())
+        self.assertEqual(report_failure.passing_apps(json.loads((out / "result.json").read_text())), ["a"])
+
+    def test_the_command_line_refuses_a_carry_without_its_repository_or_results_without_a_folder(self):
+        out = ["--out", str(self.tmp / "out")]
+        for bad in (["--sha", SHA, "--apps", "a", "--attempt", "1", "--carried", RUN],
+                    ["--sha", SHA, "--apps", "a", "--attempt", "1"]):
+            with self.subTest(bad):
+                self.assertEqual(main([*bad, *out])[0], 2)
+
+    def test_a_failure_is_not_carried(self):
+        # The command line has no state to carry: a carry is a pass, and a failed app runs again.
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as refused:
+            combine.main(["--sha", SHA, "--apps", "a", "--attempt", "1", "--repo", "o/r", "--carried", RUN,
+                          "--carried-state", "failure", "--out", str(self.tmp / "out")])
+        self.assertEqual(refused.exception.code, 2)
+        self.assertFalse((self.tmp / "out").exists())
+
+    def test_an_empty_list_of_apps_says_no_app_was_in_scope(self):
+        code, printed = main(["--sha", SHA, "--apps", "", "--results", str(self.tmp), "--attempt", "1",
+                              "--out", str(self.tmp / "out")])
+        self.assertEqual((code, printed.strip()), (0, "no app in scope"))
 
 
 if __name__ == "__main__":
