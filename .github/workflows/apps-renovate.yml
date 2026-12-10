@@ -56,6 +56,15 @@ jobs:
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
+          # Renovate's GitHub App permissions (docs.renovatebot.com/modules/platform/github),
+          # less the merge queue, Dependabot alerts and organization members it does not use here.
+          permission-administration: read
+          permission-checks: write
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-statuses: write
+          permission-workflows: write
       # An empty secret would reach Renovate as an empty credential, so each is exported only when set.
       - name: Docker Hub credentials
         env:
