@@ -6,20 +6,36 @@
  * it is used, so a `.dark` or `[data-theme="dark"]` ancestor
  * (tokens/colors.css) restyles everything under it.
  *
- * Utilities it adds: bg-page, bg-page-muted, text-heading, text-default,
- * text-muted, border-line, text-link, the brand colors as
- * primary / secondary / accent / success / danger, and the pill buttons
- * btn-primary, btn-secondary and btn-tertiary.
+ * Utilities it adds: bg-page, bg-page-muted, bg-surface, bg-subtle,
+ * text-heading, text-default, text-muted, border-line, border-control,
+ * ring-focus, text-link, bg-accent-soft, text-accent-ink (a badge), the
+ * brand colors as primary / secondary / accent, the status colors, and the
+ * pill buttons btn-primary, btn-secondary and btn-tertiary.
+ *
+ * Each status (info, success, warning, danger) has an ink, text-<status>,
+ * and a soft background, bg-<status>-soft, that the ink reads on.
  */
 @theme inline {
   --color-primary: var(--catena-accent);
   --color-secondary: var(--catena-primary-700);
   --color-accent: var(--catena-primary-400);
-  --color-success: var(--catena-success);
-  --color-danger: var(--catena-danger);
 
   --color-page: var(--catena-surface-bg);
   --color-page-muted: var(--catena-surface-bg-muted);
+  --color-surface: var(--catena-surface-card);
+  --color-subtle: var(--catena-surface-subtle);
+  --color-control: var(--catena-control);
+  --color-focus: var(--catena-focus);
+  --color-accent-soft: var(--catena-accent-soft);
+  --color-accent-ink: var(--catena-accent-ink);
+  --color-info: var(--catena-info-ink);
+  --color-info-soft: var(--catena-info-bg);
+  --color-success: var(--catena-success-ink);
+  --color-success-soft: var(--catena-success-bg);
+  --color-warning: var(--catena-warning-ink);
+  --color-warning-soft: var(--catena-warning-bg);
+  --color-danger: var(--catena-danger-ink);
+  --color-danger-soft: var(--catena-danger-bg);
   --color-heading: var(--catena-surface-fg);
   --color-default: var(--catena-surface-fg);
   --color-muted: var(--catena-surface-fg-muted);
@@ -34,7 +50,7 @@
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center rounded-full border-line border bg-transparent font-medium text-center text-base text-default leading-snug transition py-3.5 px-6 md:px-8 ease-in duration-200 focus:ring-primary focus:ring-offset-page focus:ring-2 focus:ring-offset-2 hover:bg-page-muted cursor-pointer;
+  @apply inline-flex items-center justify-center rounded-full border-line border bg-transparent font-medium text-center text-base text-default leading-snug transition py-3.5 px-6 md:px-8 ease-in duration-200 focus:ring-focus focus:ring-offset-page focus:ring-2 focus:ring-offset-2 hover:bg-page-muted cursor-pointer;
 }
 
 @utility btn-primary {
