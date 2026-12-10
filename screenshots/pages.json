@@ -1,0 +1,5 @@
+{
+  "viewport": {"width": 1920, "height": 1080, "deviceScaleFactor": 1},
+  "variants": {"lang": ["en", "fr"], "theme": ["light", "dark"]},
+  "pages": []
+}
