@@ -22,12 +22,12 @@ function shape(entry, root) {
   };
 }
 
-async function load(root) {
+async function load(root, timeoutMs) {
   const script = join(root, "build", "catalog.py");
   if (!existsSync(script)) throw new Error(`${script} does not exist`);
   const { stdout } = await run(
     "uv", ["run", "--project", root, "--locked", "python", script],
-    { maxBuffer: 64 * 1024 * 1024 },
+    { maxBuffer: 64 * 1024 * 1024, timeout: timeoutMs, killSignal: "SIGKILL" },
   );
   const doc = JSON.parse(stdout);
   if (!Array.isArray(doc.templates)) throw new Error("the catalog document has no templates list");
@@ -35,12 +35,17 @@ async function load(root) {
 }
 
 // The templates without status imported, in the document's order, or null
-// after one warning when the catalog cannot be read. One run per root.
-export function readCatalog({ templatesRoot = resolve(process.cwd(), "../catena-templates") } = {}) {
+// after one warning when the catalog cannot be read or the run outlasts
+// timeoutMs. One run per root.
+export function readCatalog({
+  templatesRoot = resolve(process.cwd(), "../catena-templates"),
+  timeoutMs = 300000,
+} = {}) {
   const root = resolve(templatesRoot);
   if (!runs.has(root)) {
-    runs.set(root, load(root).catch((err) => {
-      console.warn(`catalog: not read from ${root}: ${err.stderr?.trim() || err.message}`);
+    runs.set(root, load(root, timeoutMs).catch((err) => {
+      const cause = err.killed ? `timed out after ${timeoutMs / 1000} s` : err.stderr?.trim() || err.message;
+      console.warn(`catalog: not read from ${root}: ${cause}`);
       return null;
     }));
   }

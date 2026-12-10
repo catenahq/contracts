@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WIDTH = 1920;
 const EDITIONS = ["community", "business"];
+const TOP_FILES = ["pages.json", "index.mjs", "README.md"];
 
 // The pixel width of a WebP file, read from its RIFF header.
 export function webpWidth(buf) {
@@ -58,13 +59,21 @@ export function checkScreenshots(dir) {
   }
 
   const present = new Set();
+  const stray = new Set();
   for (const lang of existsSync(dir) ? readdirSync(dir) : []) {
-    if (!statSync(join(dir, lang)).isDirectory()) continue;
+    if (!statSync(join(dir, lang)).isDirectory()) {
+      if (!TOP_FILES.includes(lang)) stray.add(lang);
+      continue;
+    }
     for (const theme of readdirSync(join(dir, lang))) {
-      if (!statSync(join(dir, lang, theme)).isDirectory()) continue;
+      if (!statSync(join(dir, lang, theme)).isDirectory()) {
+        stray.add(`${lang}/${theme}`);
+        continue;
+      }
       for (const file of readdirSync(join(dir, lang, theme))) present.add(`${lang}/${theme}/${file}`);
     }
   }
+  for (const rel of stray) problems.push(`${rel}: not listed in pages.json`);
   for (const rel of wanted) {
     if (!present.has(rel)) problems.push(`${rel}: missing`);
   }

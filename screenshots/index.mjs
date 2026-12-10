@@ -1,5 +1,7 @@
-// The panel screenshots of this folder, for a Vite build (Astro): the image of
-// a page, language and theme.
+// The panel screenshots of this folder, for a Vite build (Astro): the
+// bundler's default export of the image of a page, language and theme. Under
+// Astro that is an ImageMetadata object, for <Image src={apps} /> (apps.src
+// is a plain URL).
 //
 //   import { screenshot } from "@catenahq/contracts/screenshots/index.mjs";
 //   const apps = screenshot("apps", "en", "light");

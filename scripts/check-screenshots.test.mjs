@@ -91,6 +91,18 @@ try {
   r = run(folder([], { "en/light/old.webp": webp("VP8", 1920) }));
   assert.equal(r.status, 1, r.out);
 
+  // A file directly under a language folder, and a top-level file, are stray.
+  r = run(folder([page("apps")], { ...four("apps"), "en/apps.webp": webp("VP8", 1920) }));
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes("en/apps.webp: not listed in pages.json"), r.out);
+
+  r = run(folder([page("apps")], { ...four("apps"), "notes.txt": "x" }));
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes("notes.txt: not listed in pages.json"), r.out);
+
+  r = run(folder([page("apps")], { ...four("apps"), "README.md": "x", "index.mjs": "x" }));
+  assert.equal(r.status, 0, r.out);
+
   r = run(folder([page("apps")], { ...four("apps"), "en/dark/apps.webp": webp("VP8", 1280) }));
   assert.equal(r.status, 1, r.out);
   assert.ok(r.out.includes("en/dark/apps.webp: 1280 px wide, must be 1920"), r.out);

@@ -133,12 +133,19 @@ bundler's URL rewrite scope.
 
 ## Swap the accent color
 
-The whole palette derives from `--catena-accent`. Override that one
-variable in `:root` to rebrand a fork. The neutrals stay neutral;
-surface/link/info derive from `--catena-primary-500` (which equals
-`--catena-accent`). For a fully custom palette, override
-`--catena-primary-50` through `-900` explicitly. Status pairs
-(success/warning/danger) deliberately don't follow the accent.
+`--catena-accent` is the swap point. Only these follow it: `--catena-primary-500`,
+the light `--catena-focus` and the primary button (`bg-primary`). Fixed
+values that do not follow it, so a fork overrides them with its own:
+
+- the rest of the primary ramp, `--catena-primary-50` through `-900` except
+  `-500` (the link, `bg-secondary` and `bg-accent` read it);
+- `--catena-accent-soft` and `--catena-accent-ink`;
+- the info pair, `--catena-info-bg` and `--catena-info-ink`;
+- the dark `--catena-focus`.
+
+The neutrals and the success, warning and danger pairs are fixed and stay
+the same in a fork. Re-run `node brand/test.js` after an override: it holds
+white on the accent, and the focus ring, to their floors.
 
 ## Add a token
 

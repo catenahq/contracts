@@ -53,7 +53,7 @@
 
   /* Form control edges and the keyboard focus ring. */
   --catena-control: #7a8494;
-  --catena-focus:   #1e5fb6;
+  --catena-focus:   var(--catena-accent);
 
   /* Accent tint (a badge), and status pairs: a background and the ink that
      reads on it. */

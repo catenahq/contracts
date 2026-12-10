@@ -39,8 +39,12 @@ is empty until a page is added.
 
 ```js
 import { screenshot } from "@catenahq/contracts/screenshots/index.mjs";
-const url = screenshot("apps", "en", "light");
+const apps = screenshot("apps", "en", "light");
 ```
+
+`screenshot()` returns the bundler's default export of the image. Under
+Astro that is an `ImageMetadata` object: pass it to `<Image src={apps} />`,
+or use `apps.src` for a plain URL.
 
 `index.mjs` reads the images with `import.meta.glob`, so it needs Vite
 (Astro). An image that does not exist throws an `Error` naming
@@ -50,6 +54,7 @@ build with that sentence.
 ## Check
 
 `node scripts/check-screenshots.mjs` fails when a listed page lacks one of its
-files, when a file is not listed, or when an image is not 1920 px wide. It
+files, when a file is not listed (an image outside `<lang>/<theme>/`, or a
+top-level file other than `pages.json`, `index.mjs` and `README.md`), or when an image is not 1920 px wide. It
 passes on an empty `pages` list, and `npm test` runs it with its test
 `scripts/check-screenshots.test.mjs`.

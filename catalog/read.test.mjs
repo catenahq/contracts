@@ -19,6 +19,7 @@ case "$STUB_MODE" in
   doc) cat "${join(work, "doc.json")}" ;;
   fail) echo "lock file is out of date" >&2; exit 2 ;;
   junk) echo "not json {" ;;
+  sleep) exec sleep 30 ;;
 esac
 `);
 chmodSync(stub, 0o755);
@@ -83,17 +84,23 @@ try {
   assert.equal(warnings.length, 2);
   assert.match(warnings[1], /JSON/);
 
+  // A run past the timeout is killed, with the timeout named.
+  process.env.STUB_MODE = "sleep";
+  assert.equal(await readCatalog({ templatesRoot: root(), timeoutMs: 300 }), null);
+  assert.equal(warnings.length, 3);
+  assert.match(warnings[2], /timed out after 0\.3 s/);
+
   // The sibling is absent.
   assert.equal(await readCatalog({ templatesRoot: join(work, "nowhere") }), null);
-  assert.equal(warnings.length, 3);
-  assert.match(warnings[2], /catalog\.py does not exist/);
+  assert.equal(warnings.length, 4);
+  assert.match(warnings[3], /catalog\.py does not exist/);
 
   // uv is absent.
   process.env.PATH = join(work, "empty");
   process.env.STUB_MODE = "doc";
   assert.equal(await readCatalog({ templatesRoot: root() }), null);
-  assert.equal(warnings.length, 4);
-  assert.match(warnings[3], /uv/);
+  assert.equal(warnings.length, 5);
+  assert.match(warnings[4], /uv/);
 
   console.log("catalog read tests passed");
 } finally {
