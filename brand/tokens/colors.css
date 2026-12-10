@@ -6,7 +6,8 @@
  *
  * Palette is blue-led (matches the "trusted infrastructure"
  * positioning: serious, technical, not a startup pastel). Designed
- * for AA contrast on white backgrounds.
+ * for AA contrast on the page, card and subtle surfaces
+ * (brand/README.md lists the ratios; brand/test.js holds the floors).
  */
 
 :root {
@@ -38,21 +39,34 @@
   --catena-neutral-800: #232830;
   --catena-neutral-900: #131720;
 
-  /* Status colors -- pulled toward the cool end so they don't fight
-     the blue accent. */
-  --catena-success: #1e8a4f;
-  --catena-warning: #b8730a;
-  --catena-danger:  #b8281d;
-  --catena-info:    var(--catena-primary-500);
-
-  /* Surfaces (semantic, intentionally a small set). */
-  --catena-surface-bg:       var(--catena-neutral-0);
+  /* Surfaces (semantic). The page sits on a tint, cards sit on it and
+     subtle fills the bands inside a card. */
+  --catena-surface-bg:       #f4f6f9;
+  --catena-surface-card:     #ffffff;
+  --catena-surface-subtle:   #e9edf2;
   --catena-surface-bg-muted: var(--catena-neutral-50);
   --catena-surface-fg:       var(--catena-neutral-900);
   --catena-surface-fg-muted: var(--catena-neutral-600);
   --catena-surface-border:   var(--catena-neutral-200);
   --catena-link:             var(--catena-primary-600);
   --catena-link-hover:       var(--catena-primary-700);
+
+  /* Form control edges and the keyboard focus ring. */
+  --catena-control: #7a8494;
+  --catena-focus:   #1e5fb6;
+
+  /* Accent tint (a badge), and status pairs: a background and the ink that
+     reads on it. */
+  --catena-accent-soft: #e3ecf8;
+  --catena-accent-ink:  #154078;
+  --catena-info-bg:     #e6eef8;
+  --catena-info-ink:    #1a4f97;
+  --catena-success-bg:  #e4f2ea;
+  --catena-success-ink: #17663a;
+  --catena-warning-bg:  #fbf0d9;
+  --catena-warning-ink: #6b4800;
+  --catena-danger-bg:   #fae6e4;
+  --catena-danger-ink:  #8e1f1a;
 }
 
 /* Dark scheme: mirror, not invert. Same accent, neutrals slid down.
@@ -63,24 +77,52 @@
 @media (prefers-color-scheme: dark) {
   :root:not(.light):not([data-theme="light"]) {
     color-scheme: dark;
-    --catena-surface-bg:       var(--catena-neutral-900);
+    --catena-surface-bg:       #131720;
+    --catena-surface-card:     #1a1f29;
+    --catena-surface-subtle:   #232830;
     --catena-surface-bg-muted: var(--catena-neutral-800);
     --catena-surface-fg:       var(--catena-neutral-50);
     --catena-surface-fg-muted: var(--catena-neutral-300);
     --catena-surface-border:   var(--catena-neutral-700);
     --catena-link:             var(--catena-primary-300);
     --catena-link-hover:       var(--catena-primary-200);
+    --catena-control:          #6f7889;
+    --catena-focus:            #7aa9de;
+    --catena-accent-soft:      #16304f;
+    --catena-accent-ink:       #b9d1ee;
+    --catena-info-bg:          #172a40;
+    --catena-info-ink:         #a7c5e9;
+    --catena-success-bg:       #16291d;
+    --catena-success-ink:      #a9d8b6;
+    --catena-warning-bg:       #33290f;
+    --catena-warning-ink:      #efcf86;
+    --catena-danger-bg:        #3b2120;
+    --catena-danger-ink:       #f3b2ac;
   }
 }
 
 .dark,
 [data-theme="dark"] {
   color-scheme: dark;
-  --catena-surface-bg:       var(--catena-neutral-900);
+  --catena-surface-bg:       #131720;
+  --catena-surface-card:     #1a1f29;
+  --catena-surface-subtle:   #232830;
   --catena-surface-bg-muted: var(--catena-neutral-800);
   --catena-surface-fg:       var(--catena-neutral-50);
   --catena-surface-fg-muted: var(--catena-neutral-300);
   --catena-surface-border:   var(--catena-neutral-700);
   --catena-link:             var(--catena-primary-300);
   --catena-link-hover:       var(--catena-primary-200);
+  --catena-control:          #6f7889;
+  --catena-focus:            #7aa9de;
+  --catena-accent-soft:      #16304f;
+  --catena-accent-ink:       #b9d1ee;
+  --catena-info-bg:          #172a40;
+  --catena-info-ink:         #a7c5e9;
+  --catena-success-bg:       #16291d;
+  --catena-success-ink:      #a9d8b6;
+  --catena-warning-bg:       #33290f;
+  --catena-warning-ink:      #efcf86;
+  --catena-danger-bg:        #3b2120;
+  --catena-danger-ink:       #f3b2ac;
 }

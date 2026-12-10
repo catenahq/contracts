@@ -19,7 +19,7 @@ static server -- no runtime `node_modules` dependency.
 ```
 brand/
   tokens/
-    colors.css       :root color palette (accent + neutrals + status)
+    colors.css       :root color palette (accent + neutrals + surfaces + status pairs)
     typography.css   font stacks, type scale, line heights, weights
     spacing.css      4px-grid spacing, radii, shadows, content widths
     all.css          single-import entry that pulls in the three above
@@ -84,6 +84,38 @@ to the OS preference only when the page carries neither that nor
 `.light` / `[data-theme="light"]`. A site with a theme toggle sets one of
 those on `<html>`; a site without one gets the OS scheme.
 
+## Palette tiers
+
+Three surfaces: `--catena-surface-bg` (the page tint),
+`--catena-surface-card` and `--catena-surface-subtle`;
+`--catena-surface-bg-muted` stays the muted band. `--catena-control` is the
+edge of a form control and `--catena-focus` the focus ring.
+`--catena-accent-soft` / `--catena-accent-ink` tint the accent (a badge uses
+`bg-accent-soft` and `text-accent-ink`);
+`--catena-<info|success|warning|danger>-bg` and `-ink` are the status pairs,
+used as `bg-<status>-soft` and `text-<status>`. Dark values are set in
+`.dark`, `[data-theme="dark"]` and the `prefers-color-scheme` block.
+
+`test.js` parses both themes from `tokens/colors.css` and fails under these
+floors. Measured ratios (light / dark):
+
+| Pair | Floor | On bg (page) | On card | On subtle |
+|------|-------|---------|---------|-----------|
+| body text | 4.5 | 16.56 / 16.87 | 17.93 / 15.54 | 15.25 / 13.94 |
+| muted text | 4.5 | 6.74 / 9.69 | 7.30 / 8.92 | 6.21 / 8.01 |
+| link | 4.5 | 7.43 / 7.31 | 8.05 / 6.73 | 6.85 / 6.04 |
+| control | 3 | 3.49 / 4.03 | 3.78 / 3.71 | 3.21 / 3.33 |
+| focus | 3 | 5.76 / 7.31 | 6.24 / 6.73 | 5.30 / 6.04 |
+
+| Pair | Floor | Light | Dark |
+|------|-------|-------|------|
+| info ink on info bg | 4.5 | 6.88 | 8.19 |
+| success ink on success bg | 4.5 | 6.07 | 9.63 |
+| warning ink on warning bg | 4.5 | 7.28 | 9.52 |
+| danger ink on danger bg | 4.5 | 7.41 | 8.27 |
+| accent ink on accent soft | 4.5 | 8.65 | 8.55 |
+| white on primary | 4.5 | 6.24 | 6.24 |
+
 ## Assets
 
 The logo SVG is consumable as a build-time asset import:
@@ -105,7 +137,7 @@ The whole palette derives from `--catena-accent`. Override that one
 variable in `:root` to rebrand a fork. The neutrals stay neutral;
 surface/link/info derive from `--catena-primary-500` (which equals
 `--catena-accent`). For a fully custom palette, override
-`--catena-primary-50` through `-900` explicitly. Status colors
+`--catena-primary-50` through `-900` explicitly. Status pairs
 (success/warning/danger) deliberately don't follow the accent.
 
 ## Add a token
@@ -124,6 +156,6 @@ file is consumed by every app, so churn here is expensive.
 - Components (tokens + wordmark binary only).
 - App-specific tokens (the Stripe blue for an upgrade button is the
   app's concern).
-- App-specific SVGs (product screenshots, marketing illustrations,
-  per-app icons) -- each app's `public/`. Only the catena wordmark
-  + brand logo belong under `assets/`.
+- App-specific SVGs (marketing illustrations, per-app icons) -- each
+  app's `public/`. Only the catena wordmark + brand logo belong under
+  `assets/`. Product screenshots live in `screenshots/`.
