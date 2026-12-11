@@ -19,11 +19,12 @@ const apps = await readCatalog({ templatesRoot: "../catena-templates" });
   order, each as:
 
   ```
-  {id, categories, en: {display_name, summary}, fr: {display_name, summary},
-   logo: {file, notice} | null}
+  {id, categories, upstream_url, en: {display_name, summary},
+   fr: {display_name, summary}, logo: {file, notice} | null}
   ```
 
-  `logo.file` is an absolute path. `logo` is null for a template whose
+  `upstream_url` is the app project's own website. `logo.file` is an absolute
+  path. `logo` is null for a template whose
   document entry has no logo.
 - `timeoutMs` (default 300000) bounds the run: past it `uv` is killed with
   SIGKILL.

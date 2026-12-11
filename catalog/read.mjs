@@ -14,6 +14,7 @@ function shape(entry, root) {
   return {
     id: entry.id,
     categories: entry.categories,
+    upstream_url: entry.upstream_url,
     en: { display_name: entry.en.display_name, summary: entry.en.summary },
     fr: { display_name: entry.fr.display_name, summary: entry.fr.summary },
     logo: logo && logo.file
