@@ -28,7 +28,7 @@ const prose = (name) => ({ display_name: name, summary: `${name} summary`, what_
 const doc = {
   version: 1,
   templates: [
-    { id: "zeta", categories: ["Files"], en: prose("Zeta"), fr: prose("Zeta fr"), logo: { file: "/abs/zeta.png", notice: "CC BY 4.0" } },
+    { id: "zeta", categories: ["Files"], upstream_url: "https://zeta.example/", app_name: "catena-zeta", en: prose("Zeta"), fr: prose("Zeta fr"), logo: { file: "/abs/zeta.png", notice: "CC BY 4.0" } },
     { id: "draft", status: "imported", categories: ["Files"], en: prose("Draft"), fr: prose("Draft fr") },
     { id: "alpha", categories: ["Finance", "Files"], en: prose("Alpha"), fr: prose("Alpha fr") },
     { id: "rel", categories: [], en: prose("Rel"), fr: prose("Rel fr"), logo: { file: "blueprints/rel/logo.png", notice: "n" } },
@@ -58,6 +58,7 @@ try {
   assert.deepEqual(got[0], {
     id: "zeta",
     categories: ["Files"],
+    upstream_url: "https://zeta.example/",
     en: { display_name: "Zeta", summary: "Zeta summary" },
     fr: { display_name: "Zeta fr", summary: "Zeta fr summary" },
     logo: { file: "/abs/zeta.png", notice: "CC BY 4.0" },
