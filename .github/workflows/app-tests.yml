@@ -173,9 +173,9 @@ jobs:
           sudo bash "$folder/install-ee-payload.sh" --flip
           rm -rf "$image"
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.10
+          version: 0.13.13
           enable-cache: false
       - name: Keycloak's python
         id: python
@@ -303,9 +303,9 @@ jobs:
           path: .catena-ci
           persist-credentials: false
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.10
+          version: 0.13.13
           enable-cache: false
       # The artifacts merged into one folder, each app's files in results/<id>/.
       # A download that finds nothing leaves every app without a verdict, which
