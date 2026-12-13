@@ -9,7 +9,7 @@ name: pr
 # runs each entry with bash ci/run <name>, or the contracts gates for the entry
 # named gates; scan runs scanctl on a pull request and scan-daily on a
 # scheduled run; gate is the one status a branch rule requires. The CI code comes from this
-# repository at the commit the caller pins (job.workflow_sha), checked out
+# repository at the commit the caller's ref resolves to (job.workflow_sha), checked out
 # under .catena-ci: a "./" action resolves against the caller's workspace. The
 # gate scripts and every other sibling come from checkout-sibling (the
 # caller's .github/catenahq.lock, when it has one); scanctl comes from this repository's lock. A sibling
