@@ -139,8 +139,10 @@ checkouts) and ignored files stay.
 ## Shared PR workflow
 
 `.github/workflows/pr.yml` is the reusable workflow a repository's CI calls. The
-caller's `ci.yml` holds the triggers and the permissions, and pins a contracts
-commit:
+caller's `ci.yml` holds the triggers and the permissions, and names contracts
+at `@main` or at a commit (`@<40-hex sha> # <branch>`). At `@main` every run
+takes the contracts tip it starts on, and a reuse record counts only while that
+tip stays the same (see "Per-check reuse"):
 
 ```yaml
 name: ci
@@ -155,7 +157,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ci:
-    uses: catenahq/contracts/.github/workflows/pr.yml@<40-hex sha> # <branch>
+    uses: catenahq/contracts/.github/workflows/pr.yml@main
     permissions:
       contents: read
       actions: read
@@ -178,7 +180,7 @@ The input `runner` is the label of `plan`, `gate`, the scan jobs and every
 check that names no `runs-on`. These jobs run:
 
 - `plan` checks the caller out under `ws/<repo>` (two commits deep) and
-  contracts at `job.workflow_sha` (the commit the caller pins) under
+  contracts at `job.workflow_sha` (the commit the caller's ref resolves to) under
   `.catena-ci/`, turns the caller's `.github/checks.yml` into a matrix with
   `scripts/ci/checks-matrix.mjs`, and drops each entry, and the scan, that an
   earlier run passed with the same key (see "Per-check reuse"). Its output
@@ -353,7 +355,7 @@ secret:
 ```yaml
 jobs:
   ci:
-    uses: catenahq/contracts/.github/workflows/pr.yml@<40-hex sha> # <branch>
+    uses: catenahq/contracts/.github/workflows/pr.yml@main
     secrets:
       CATENA_EE_READ_TOKEN: ${{ secrets.CATENA_EE_READ_TOKEN }}
 ```
@@ -519,7 +521,7 @@ blocks with a floor below, at and above the release, none, and one that is not
 
 `.github/workflows/apps-renovate.yml` is the reusable workflow that runs self-hosted Renovate
 for an app repository (catena-templates, ops-templates). The caller holds the triggers and
-the permissions, and pins a contracts commit like `pr.yml`:
+the permissions, and names contracts at `@main` or at a commit like `pr.yml`:
 
 ```yaml
 name: apps-renovate
@@ -530,7 +532,7 @@ on:
 permissions: {}
 jobs:
   renovate:
-    uses: catenahq/contracts/.github/workflows/apps-renovate.yml@<40-hex sha> # <branch>
+    uses: catenahq/contracts/.github/workflows/apps-renovate.yml@main
     with: {runs-on: ubuntu-26.04}
     secrets:
       RENOVATE_APP_CLIENT_ID: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
