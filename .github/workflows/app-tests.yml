@@ -13,7 +13,8 @@ name: app-tests
 # (ansible/helpers/fetch_release.py); an app whose requires_catena is above it
 # fails before the harness runs. The job runs the app's code: it holds contents:
 # read and, when the caller passes them, the Docker Hub secrets its pulls log in
-# with, and nothing else.
+# with, and nothing else; its token reads GitHub's meta answer before the
+# harness starts, and the harness gets the answer, not the token.
 #
 # verdict combines the artifacts into one verdict (app_tests/combine.py), posts
 # it as the commit status app-tests, and sends the event app-test to the
@@ -202,18 +203,33 @@ jobs:
           echo "$DOCKERHUB_TOKEN" | sudo docker login -u "$DOCKERHUB_USERNAME" --password-stdin
       - name: Single-node swarm
         run: sudo docker swarm init
+      - name: GitHub's published ranges
+        id: meta
+        # The egress table grants GitHub's web ranges. A runner's shared address
+        # can spend the anonymous rate limit of api.github.com, so the job's
+        # token reads the meta answer here, on curl's stdin, and catena-app-test
+        # gets the file and never the token.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          meta="$RUNNER_TEMP/github-meta.json"
+          printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" | curl -fsS --retry 3 --retry-all-errors \
+            --max-time 30 -K - -H "Accept: application/vnd.github+json" -o "$meta" https://api.github.com/meta
+          echo "file=$meta" >> "$GITHUB_OUTPUT"
       - name: catena-app-test
         # Exit 0 every leg passed; anything else fails the job: 1 a leg failed,
         # 2 bad input, 3 no verdict (the host), 4 the host's setup is wrong.
         env:
           IMAGE: ${{ steps.release.outputs.image }}
           PYTHON: ${{ steps.python.outputs.python }}
+          META: ${{ steps.meta.outputs.file }}
         run: |
           set +e -uo pipefail # the step reads the harness's exit code itself
           result="$RUNNER_TEMP/app-tests"
           mkdir -p "$result/$ID"
           sudo catena-app-test run --app "$ID" --repository "$GITHUB_WORKSPACE/ws/apps" --result "$result" \
-            --image "$IMAGE" --python "$PYTHON" 2>&1 | tee "$result/$ID/run.log"
+            --image "$IMAGE" --python "$PYTHON" --github-meta "$META" 2>&1 | tee "$result/$ID/run.log"
           code="${PIPESTATUS[0]}"
           case "$code" in
             0) echo "every leg passed" ;;
