@@ -9,7 +9,7 @@ folder, one list of pages, one image per page, language and theme.
 screenshots/
   pages.json      the viewport, the variants and the list of pages
   index.mjs       screenshot(name, lang, theme) for a Vite build
-  <lang>/<theme>/<name>.webp
+  <lang>/<theme>/<name>.png
 ```
 
 ## pages.json
@@ -49,7 +49,7 @@ or use `apps.src` for a plain URL.
 
 `index.mjs` reads the images with `import.meta.glob`, so it needs Vite
 (Astro). An image that does not exist throws an `Error` naming
-`<lang>/<theme>/<name>.webp`, so a site that names a missing image fails its
+`<lang>/<theme>/<name>.png`, so a site that names a missing image fails its
 build with that sentence.
 
 ## Check
