@@ -6,29 +6,19 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { webpWidth } from "./check-screenshots.mjs";
+import { pngWidth } from "./check-screenshots.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, "check-screenshots.mjs");
 const work = mkdtempSync(join(tmpdir(), "catena-check-screenshots-test-"));
 
-// A WebP header of the given kind and width: enough bytes for the width read.
-function webp(kind, width) {
-  const b = Buffer.alloc(40);
-  b.write("RIFF", 0, "latin1");
-  b.writeUInt32LE(32, 4);
-  b.write("WEBP", 8, "latin1");
-  if (kind === "VP8X") {
-    b.write("VP8X", 12, "latin1");
-    b.writeUIntLE(width - 1, 24, 3);
-  } else if (kind === "VP8L") {
-    b.write("VP8L", 12, "latin1");
-    b[20] = 0x2f;
-    b.writeUInt32LE(width - 1, 21);
-  } else {
-    b.write("VP8 ", 12, "latin1");
-    b.writeUInt16LE(width, 26);
-  }
+// A PNG header of the given width: the signature and the IHDR chunk.
+function png(width) {
+  const b = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
+  b.writeUInt32BE(13, 8);
+  b.write("IHDR", 12, "latin1");
+  b.writeUInt32BE(width, 16);
   return b;
 }
 
@@ -51,17 +41,16 @@ function folder(pages, images) {
   }
   return dir;
 }
-const four = (name, bytes = webp("VP8", 1920)) =>
-  Object.fromEntries(["en", "fr"].flatMap((l) => ["light", "dark"].map((t) => [`${l}/${t}/${name}.webp`, bytes])));
+const four = (name, bytes = png(1920)) =>
+  Object.fromEntries(["en", "fr"].flatMap((l) => ["light", "dark"].map((t) => [`${l}/${t}/${name}.png`, bytes])));
 const run = (dir) => {
   const r = spawnSync(process.execPath, [SCRIPT, dir], { encoding: "utf-8" });
   return { status: r.status, out: r.stdout + r.stderr };
 };
 
 try {
-  assert.equal(webpWidth(webp("VP8", 1920)), 1920);
-  assert.equal(webpWidth(webp("VP8L", 1920)), 1920);
-  assert.equal(webpWidth(webp("VP8X", 1920)), 1920);
+  assert.equal(pngWidth(png(1920)), 1920);
+  assert.throws(() => pngWidth(Buffer.alloc(40)), /not a PNG file/);
 
   // The shipped folder passes with its empty list.
   let r = spawnSync(process.execPath, [SCRIPT], { encoding: "utf-8" });
@@ -73,28 +62,23 @@ try {
   r = run(folder([page("apps")], four("apps")));
   assert.equal(r.status, 0, r.out);
 
-  for (const kind of ["VP8L", "VP8X"]) {
-    r = run(folder([page("apps")], four("apps", webp(kind, 1920))));
-    assert.equal(r.status, 0, `${kind}: ${r.out}`);
-  }
-
   const missing = four("apps");
-  delete missing["fr/dark/apps.webp"];
+  delete missing["fr/dark/apps.png"];
   r = run(folder([page("apps")], missing));
   assert.equal(r.status, 1, r.out);
-  assert.ok(r.out.includes("fr/dark/apps.webp: missing"), r.out);
+  assert.ok(r.out.includes("fr/dark/apps.png: missing"), r.out);
 
-  r = run(folder([page("apps")], { ...four("apps"), "en/light/old.webp": webp("VP8", 1920) }));
+  r = run(folder([page("apps")], { ...four("apps"), "en/light/old.png": png(1920) }));
   assert.equal(r.status, 1, r.out);
-  assert.ok(r.out.includes("en/light/old.webp: not listed in pages.json"), r.out);
+  assert.ok(r.out.includes("en/light/old.png: not listed in pages.json"), r.out);
 
-  r = run(folder([], { "en/light/old.webp": webp("VP8", 1920) }));
+  r = run(folder([], { "en/light/old.png": png(1920) }));
   assert.equal(r.status, 1, r.out);
 
   // A file directly under a language folder, and a top-level file, are stray.
-  r = run(folder([page("apps")], { ...four("apps"), "en/apps.webp": webp("VP8", 1920) }));
+  r = run(folder([page("apps")], { ...four("apps"), "en/apps.png": png(1920) }));
   assert.equal(r.status, 1, r.out);
-  assert.ok(r.out.includes("en/apps.webp: not listed in pages.json"), r.out);
+  assert.ok(r.out.includes("en/apps.png: not listed in pages.json"), r.out);
 
   r = run(folder([page("apps")], { ...four("apps"), "notes.txt": "x" }));
   assert.equal(r.status, 1, r.out);
@@ -103,13 +87,13 @@ try {
   r = run(folder([page("apps")], { ...four("apps"), "README.md": "x", "index.mjs": "x" }));
   assert.equal(r.status, 0, r.out);
 
-  r = run(folder([page("apps")], { ...four("apps"), "en/dark/apps.webp": webp("VP8", 1280) }));
+  r = run(folder([page("apps")], { ...four("apps"), "en/dark/apps.png": png(1280) }));
   assert.equal(r.status, 1, r.out);
-  assert.ok(r.out.includes("en/dark/apps.webp: 1280 px wide, must be 1920"), r.out);
+  assert.ok(r.out.includes("en/dark/apps.png: 1280 px wide, must be 1920"), r.out);
 
-  r = run(folder([page("apps")], { ...four("apps"), "en/dark/apps.webp": Buffer.from("not an image") }));
+  r = run(folder([page("apps")], { ...four("apps"), "en/dark/apps.png": Buffer.from("not an image") }));
   assert.equal(r.status, 1, r.out);
-  assert.ok(r.out.includes("en/dark/apps.webp: not a WebP file"), r.out);
+  assert.ok(r.out.includes("en/dark/apps.png: not a PNG file"), r.out);
 
   r = run(folder([{ ...page("apps"), edition: "pro" }], four("apps")));
   assert.equal(r.status, 1, r.out);
@@ -117,13 +101,13 @@ try {
 
   // screenshot(): index.mjs with its Vite glob swapped for a fixed map.
   const source = readFileSync(join(HERE, "..", "screenshots", "index.mjs"), "utf8");
-  const stubbed = source.replace(/import\.meta\.glob\([^)]*\)/, '{ "./en/light/apps.webp": "apps-url" }');
+  const stubbed = source.replace(/import\.meta\.glob\([^)]*\)/, '{ "./en/light/apps.png": "apps-url" }');
   assert.notEqual(stubbed, source, "index.mjs must read its images with import.meta.glob");
   const stub = join(work, "index-stub.mjs");
   writeFileSync(stub, stubbed);
   const { screenshot } = await import(pathToFileURL(stub).href);
   assert.equal(screenshot("apps", "en", "light"), "apps-url");
-  assert.throws(() => screenshot("apps", "fr", "dark"), /fr\/dark\/apps\.webp/);
+  assert.throws(() => screenshot("apps", "fr", "dark"), /fr\/dark\/apps\.png/);
 
   console.log("check-screenshots tests passed");
 } finally {

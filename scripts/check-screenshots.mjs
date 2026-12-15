@@ -2,8 +2,8 @@
 // check-screenshots.mjs [<screenshots dir>]
 //
 // Holds screenshots/ to its pages.json: every listed page has an image for
-// each language and theme, no image is unlisted, and each image is as wide as
-// the viewport (1920 px). An empty pages list passes.
+// each language and theme, no image is unlisted, and each image is a PNG as
+// wide as the viewport (1920 px). An empty pages list passes.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -12,18 +12,15 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WIDTH = 1920;
 const EDITIONS = ["community", "business"];
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const TOP_FILES = ["pages.json", "index.mjs", "README.md"];
 
-// The pixel width of a WebP file, read from its RIFF header.
-export function webpWidth(buf) {
-  if (buf.length < 30 || buf.toString("latin1", 0, 4) !== "RIFF" || buf.toString("latin1", 8, 12) !== "WEBP") {
-    throw new Error("not a WebP file");
+// The pixel width of a PNG file, read from its IHDR chunk.
+export function pngWidth(buf) {
+  if (buf.length < 24 || !buf.subarray(0, 8).equals(PNG_SIGNATURE) || buf.toString("latin1", 12, 16) !== "IHDR") {
+    throw new Error("not a PNG file");
   }
-  const kind = buf.toString("latin1", 12, 16);
-  if (kind === "VP8 ") return buf.readUInt16LE(26) & 0x3fff;
-  if (kind === "VP8L") return ((buf.readUInt32LE(21) & 0x3fff) + 1);
-  if (kind === "VP8X") return buf.readUIntLE(24, 3) + 1;
-  throw new Error(`unknown WebP chunk ${JSON.stringify(kind)}`);
+  return buf.readUInt32BE(16);
 }
 
 // Every problem of the folder, as a list of lines.
@@ -54,7 +51,7 @@ export function checkScreenshots(dir) {
     if (typeof page.fullPage !== "boolean") problems.push(`pages.json: ${page.name}: fullPage must be true or false`);
     if (!Array.isArray(page.hide)) problems.push(`pages.json: ${page.name}: hide must be a list`);
     for (const lang of variants.lang) {
-      for (const theme of variants.theme) wanted.add(`${lang}/${theme}/${page.name}.webp`);
+      for (const theme of variants.theme) wanted.add(`${lang}/${theme}/${page.name}.png`);
     }
   }
 
@@ -83,7 +80,7 @@ export function checkScreenshots(dir) {
       continue;
     }
     try {
-      const width = webpWidth(readFileSync(join(dir, rel)));
+      const width = pngWidth(readFileSync(join(dir, rel)));
       if (width !== WIDTH) problems.push(`${rel}: ${width} px wide, must be ${WIDTH}`);
     } catch (err) {
       problems.push(`${rel}: ${err.message}`);
