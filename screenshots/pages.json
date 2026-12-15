@@ -1,5 +1,19 @@
 {
   "viewport": {"width": 1920, "height": 1080, "deviceScaleFactor": 1},
   "variants": {"lang": ["en", "fr"], "theme": ["light", "dark"]},
-  "pages": []
+  "pages": [
+    {"name": "apps", "path": "/apps", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "app-overview", "path": "/apps/kimai/overview", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "apps-add", "path": "/apps/add", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "monitoring", "path": "/monitoring", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "alerts", "path": "/monitoring/alerts", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "vulnerabilities", "path": "/security/vulnerabilities", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "backup-schedule", "path": "/backups/schedule", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "maintenance", "path": "/maintenance", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "server-storage", "path": "/server/storage", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "people", "path": "/people", "edition": "business", "fullPage": false, "hide": []},
+    {"name": "reports-monthly", "path": "/reports/monthly?year=2100&month=1", "edition": "business", "fullPage": false, "hide": []},
+    {"name": "reports-compliance", "path": "/reports/compliance", "edition": "business", "fullPage": false, "hide": []},
+    {"name": "subscription", "path": "/server/subscription", "edition": "business", "fullPage": false, "hide": []}
+  ]
 }
