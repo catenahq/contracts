@@ -3,7 +3,7 @@
   "variants": {"lang": ["en", "fr"], "theme": ["light", "dark"]},
   "pages": [
     {"name": "apps", "path": "/apps", "edition": "community", "fullPage": false, "hide": []},
-    {"name": "app-overview", "path": "/apps/kimai/overview", "edition": "community", "fullPage": false, "hide": []},
+    {"name": "app-overview", "path": "/apps/n8n/overview", "edition": "community", "fullPage": false, "hide": []},
     {"name": "apps-add", "path": "/apps/add", "edition": "community", "fullPage": false, "hide": []},
     {"name": "monitoring", "path": "/monitoring", "edition": "community", "fullPage": false, "hide": []},
     {"name": "alerts", "path": "/monitoring/alerts", "edition": "community", "fullPage": false, "hide": []},
