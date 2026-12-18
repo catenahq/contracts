@@ -395,7 +395,8 @@ output. The action:
   each own image it built; the directory holds the SARIF split into files of
   at most 20 runs;
 - uploads every file of the split set to code scanning on a public repository,
-  the SARIF (whole and split) and SBOM as the artifact `scanctl-results`, and
+  one `code-scanning/sarifs` request per file, so no submission holds more than
+  20 runs; the SARIF (whole and split) and SBOM as the artifact `scanctl-results`, and
   on a pull request writes the summary into one comment it updates in place.
 
 `scan` grants `contents: read`, `security-events: write` and

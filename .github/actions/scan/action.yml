@@ -165,10 +165,33 @@ runs:
       # without a repository object uploads.
       if: always() && github.event.repository.private != true
       continue-on-error: true
-      uses: github/codeql-action/upload-sarif@87557b9c84dde89fdd9b10e88954ac2f4248e463 # v4
-      with:
-        sarif_file: ws/${{ github.event.repository.name }}/scanctl-sarif
-        checkout_path: ${{ github.workspace }}/ws/${{ github.event.repository.name }}
+      # upload-sarif combines a directory's files into one submission, and code
+      # scanning refuses more than 20 runs in one, so each file of the split set
+      # is posted on its own.
+      shell: bash
+      working-directory: ws/${{ github.event.repository.name }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ACTIONS_RUNTIME_TOKEN: ""
+        REPO: ${{ github.repository }}
+        COMMIT: ${{ github.sha }}
+        REF: ${{ github.ref }}
+      run: |
+        set -euo pipefail
+        shopt -s nullglob
+        files=(scanctl-sarif/*.sarif)
+        if [ "${#files[@]}" -eq 0 ]; then
+          echo "no SARIF file to upload"
+          exit 0
+        fi
+        for f in "${files[@]}"; do
+          gzip -c "$f" | base64 -w0 > "$RUNNER_TEMP/upload.sarif.b64"
+          gh api -X POST "repos/$REPO/code-scanning/sarifs" \
+            -f commit_sha="$COMMIT" -f ref="$REF" \
+            -f checkout_uri="file://$PWD" \
+            -F sarif=@"$RUNNER_TEMP/upload.sarif.b64" --jq '.id'
+          echo "uploaded $f"
+        done
     - name: Upload SARIF and SBOM artifacts
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
