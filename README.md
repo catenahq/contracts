@@ -454,9 +454,11 @@ limit and `contents: read`, unless `carry` is set or `ids` is empty:
   catena-ce `ansible/uv.lock`, for Keycloak's render script;
 - logs root in to Docker Hub when the caller passes both secrets, else pulls
   anonymously;
-- runs `docker swarm init`, then `sudo catena-app-test run --app <id>
-  --repository ws/apps --result <dir> --image <release@digest> --python <the
-  environment's python>`;
+- runs `docker swarm init`, reads `api.github.com/meta` with the job's token
+  into a file, then runs `sudo catena-app-test run --app <id> --repository
+  ws/apps --result <dir> --image <release@digest> --python <the environment's
+  python> --github-meta <that file>`, so the harness takes GitHub's web ranges
+  from the file and never holds the token;
 - writes the app's `summary.md` to the job summary and uploads `<id>/result.json`,
   `<id>/summary.md` and `<id>/run.log` (the command's log) as the artifact
   `app-tests-<id>`, kept 7 days.
