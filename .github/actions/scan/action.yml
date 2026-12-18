@@ -94,7 +94,7 @@ runs:
       # uv backs the Python scanners (semgrep, guarddog), fetched at scan time.
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
-        version: 0.13.13
+        version: 0.13.14
         enable-cache: false
     - if: fromJSON(inputs.scan).tools.go != ''
       uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
