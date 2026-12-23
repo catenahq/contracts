@@ -176,7 +176,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.15
+          version: 0.13.16
           enable-cache: false
       - name: Keycloak's python
         id: python
@@ -321,7 +321,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.15
+          version: 0.13.16
           enable-cache: false
       # The artifacts merged into one folder, each app's files in results/<id>/.
       # A download that finds nothing leaves every app without a verdict, which
