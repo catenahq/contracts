@@ -176,7 +176,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.17
+          version: 0.14.0
           enable-cache: false
       - name: Keycloak's python
         id: python
@@ -321,7 +321,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: 0.13.17
+          version: 0.14.0
           enable-cache: false
       # The artifacts merged into one folder, each app's files in results/<id>/.
       # A download that finds nothing leaves every app without a verdict, which
@@ -378,7 +378,7 @@ jobs:
       - name: Mint a token that can post the status
         id: token-status
         if: ${{ !cancelled() && inputs.post-status && steps.inputs.outcome == 'success' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
@@ -409,7 +409,7 @@ jobs:
       - name: Mint a token that can write the issues
         id: token-issues
         if: ${{ !cancelled() && steps.combine.outcome == 'success' && steps.inputs.outputs.default-branch == 'true' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
@@ -428,7 +428,7 @@ jobs:
         if: >-
           ${{ !cancelled() && steps.combine.outcome == 'success' && (steps.combine.outputs.retry != ''
           || (steps.combine.outputs.passed != '' && steps.inputs.outputs.default-branch == 'true')) }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
