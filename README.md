@@ -171,7 +171,9 @@ GitHub refuses to start a run whose called jobs ask for a permission the caller
 does not grant, so the caller grants every permission a job of `pr.yml` asks
 for, a scan job's included, whether or not the scan runs.
 
-`pr.yml` declares three optional secrets: `CATENA_EE_READ_TOKEN`, which only
+`pr.yml` also declares `RENOVATE_APP_CLIENT_ID` and `RENOVATE_APP_PRIVATE_KEY`,
+which a caller with `apps: true` passes (see "App checks and tags"), and
+three more optional secrets: `CATENA_EE_READ_TOKEN`, which only
 `plan` reads (see "Private siblings"), and `DOCKERHUB_USERNAME` and
 `DOCKERHUB_TOKEN`, which only `scan-daily` reads (see "Scan"). The caller
 passes each under `secrets:` in the job that calls `pr.yml`.
@@ -210,8 +212,12 @@ check that names no `runs-on`. These jobs run:
   `scan` that passed uploads its reuse record; `scan-daily` records nothing.
 - `gate` is the status a branch rule requires. It runs unless the run is
   cancelled and fails on a draft pull request, on a `plan` that did not
-  succeed, or on a `check`, `scan` or `scan-daily` result other than success
-  or skipped.
+  succeed, or on a `check`, `scan`, `scan-daily`, `app-ci` or `app-tests`
+  result other than success or skipped. An `app-tests` job that ran passes it
+  only with the verdict `success`: while a retry is in flight it fails, and
+  "Re-run all jobs" runs it again.
+- `app-ci` and `app-tests`, with `apps: true`, on a pull request that is not a
+  draft (see "App checks and tags").
 
 `.github/checks.yml` is data; the parser fails on any key it does not know and
 names it:
@@ -234,6 +240,7 @@ scan:                        # absent: no scan
   image-inputs: [Dockerfile, go.mod, go.sum, scanctl.yml, .scanctl/]   # git pathspecs
   siblings: {catena-ce: {fetch-depth: 0}}   # what ci/run image reads
   tools: {go: go.mod}        # go only
+apps: true                   # a repository of apps: app-ci, then app-tests
 ```
 
 A sibling is one of `catena-admin`, `catena-ce`, `catena-templates`,
@@ -259,7 +266,11 @@ depth, `bundle` for one with a `token`, or empty when the check does not use
 it. `go-file` is the go.mod setup-go reads, `ws/<repo>/go.mod` for `go.mod`
 and `ws/<sibling>/go.mod` for `<sibling>/go.mod`, empty for an exact version.
 `scan` carries every key too, with `enabled` false when checks.yml has none,
-and `own-images` joined by spaces:
+and `own-images` joined by spaces. With `apps: true` the line also holds
+`apps`: `{"enabled": true, "catalog": <bool>, "own-images": "<a,b>"}`, where
+`catalog` is true for `--repo catena-templates` and `own-images` holds the
+repositories of `scan.own-images`, without tag or digest; a repository other
+than the catalog needs the catena-templates line in its lock:
 
 ```json
 {"include":[{"name":"go","runs-on":"catena-ci","timeout":40,"go-cache":true,"inputs":["."],
@@ -515,6 +526,50 @@ alone; `pyproject.toml` and `uv.lock` make its uv project, run with `uv run
 `scripts/ci/app-tests-release.test.mjs` runs the release check over compose
 blocks with a floor below, at and above the release, none, and one that is not
 `X.Y.Z`.
+
+### App checks and tags
+
+With `apps: true`, `pr.yml` calls `.github/workflows/app-ci.yml`, then
+`app-tests.yml` on the pull request head with the ids app-ci scoped and its
+`carry`. The catalog tools (`build/*.py`) come from the caller's tree when it
+is the catalog, else from catena-templates as checkout-sibling resolves it (the
+commit of the caller's lock). `app-ci` runs:
+
+- `make and app checker`: catena-applint over `blueprints/`, and
+  `docker stack config` over each stack file;
+- `scope`: a pull request changes at most one app;
+- `changed apps`: the ids the change touches and still has;
+- `app (<id>)`: the app checker of the release the app requires, and, when the
+  change touches the runtime, its images, provenance, scanctl (at the commit of
+  this repository's lock) and ClamAV;
+- `carried verdict`: for one app, the run that already passed the same change
+  (`app_tests/carry.py`), read with a token of the caller's GitHub App.
+
+`app-tag.yml` tags the apps a push to the default branch passed. The caller
+calls it from its own push trigger:
+
+```yaml
+on:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  tag:
+    uses: catenahq/contracts/.github/workflows/app-tag.yml@main
+    permissions:
+      contents: read
+      actions: read
+    with:
+      catalog: false
+    secrets:
+      RENOVATE_APP_CLIENT_ID: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+      RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+```
+
+It reads each pushed commit's apps from the `app-tests` status of the head of
+the pull request merged as that commit (`app_tests/passed.py`), writes their
+tags, and opens or updates each tagged app's sizing pull request. It runs no
+app again.
 
 `.github/actions/scanctl` builds scanctl into `$RUNNER_TEMP/bin/scanctl` with
 `go build`: `sha` checks catenahq/scanctl out under `.scanctl-src`, `self:

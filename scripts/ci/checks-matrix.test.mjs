@@ -95,7 +95,10 @@ const refuses = (extra, message, repo = "ci-runner") =>
 
 // pr.yml declares the secret a check fetches a private sibling with and the
 // Docker Hub login of the scheduled scan.
-assert.deepEqual(declaredSecrets(PR_YML), ["CATENA_EE_READ_TOKEN", "DOCKERHUB_USERNAME", "DOCKERHUB_TOKEN"]);
+assert.deepEqual(declaredSecrets(PR_YML), [
+  "CATENA_EE_READ_TOKEN", "DOCKERHUB_USERNAME", "DOCKERHUB_TOKEN",
+  "RENOVATE_APP_CLIENT_ID", "RENOVATE_APP_PRIVATE_KEY",
+]);
 assert.deepEqual(
   declaredSecrets("on:\n  workflow_call:\n    secrets:\n      CATENA_EE_READ_TOKEN:\n        required: false\n"),
   ["CATENA_EE_READ_TOKEN"],
@@ -274,6 +277,18 @@ refuses(ci(""), ".github/checks.yml names no gates and no check");
 refuses({ runner: "" }, "--runner needs a runner label");
 refuses({ repo: "" }, "--repo needs the caller's repository name");
 refuses({ repo: "catenahq/ops" }, "--repo needs the caller's repository name");
+
+// apps: true names the catalog by the repository, and the caller's own images
+// without their tags; another repository needs a lock line for the tools.
+assert.equal(matrix("ci-runner", { checks: "gates: {}\napps: false\n" }).apps, undefined);
+assert.deepEqual(matrix("ci-runner", { checks: "gates: {}\napps: true\n", repo: "catena-templates", lock: null }).apps,
+  { enabled: true, catalog: true, "own-images": "" });
+assert.deepEqual(matrix("ci-runner", {
+  checks: "gates: {}\napps: true\nscan: {own-images: ['ghcr.io/o/a:ci', 'host:5000/b'], image-inputs: [Dockerfile]}\n",
+  lock: null,
+}).apps, { enabled: true, catalog: false, "own-images": "ghcr.io/o/a,host:5000/b" });
+refuses(ci("gates: {}\napps: yes\n"), "apps must be true or false");
+refuses(ci("gates: {}\napps: true\n"), "apps: catenahq/catena-templates has no line in .github/catenahq.lock");
 
 // The command reads the files of the current directory and prints one line of JSON.
 const work = mkdtempSync(join(tmpdir(), "catena-checks-matrix-test-"));

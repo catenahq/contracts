@@ -67,6 +67,10 @@ on:
         description: false for a run that posts no commit status, such as a scheduled rotation.
         type: boolean
         default: true
+    outputs:
+      state:
+        description: "The verdict: success, failure, error, or pending while a retry is in flight."
+        value: ${{ jobs.verdict.outputs.state }}
     secrets:
       DOCKERHUB_USERNAME:
         description: Docker Hub user the harness pulls images as.
@@ -287,6 +291,8 @@ jobs:
     permissions:
       contents: read # the repository's default branch
       actions: read # the run's jobs, to tell a cancelled one from a lost one
+    outputs:
+      state: ${{ steps.combine.outputs.state }}
     env:
       SHA: ${{ inputs.sha }}
       REF: ${{ inputs.ref }}

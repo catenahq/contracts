@@ -33,6 +33,12 @@ on:
       DOCKERHUB_TOKEN:
         description: Docker Hub access token of DOCKERHUB_USERNAME.
         required: false
+      RENOVATE_APP_CLIENT_ID:
+        description: With apps true, the GitHub App of app-ci and app-tests (README.md, "App-tests workflow").
+        required: false
+      RENOVATE_APP_PRIVATE_KEY:
+        description: With apps true, the key of that App.
+        required: false
 
 permissions: {}
 
@@ -50,6 +56,8 @@ jobs:
       # runs: checks.yml has a scan key and the scan is not reused.
       scan: ${{ steps.matrix.outputs.scan }}
       scan-run: ${{ steps.matrix.outputs.scan-enabled == 'true' && steps.reuse.outputs.scan-reused != 'true' }}
+      # {} or, with apps true, the settings of the app jobs.
+      apps: ${{ steps.matrix.outputs.apps }}
       # The commit of each bundled sibling, {"<repo>":"<sha>"}.
       bundle-shas: ${{ steps.bundle.outputs.bundle-shas }}
     steps:
@@ -96,6 +104,7 @@ jobs:
           echo "plan=$plan" >> "$GITHUB_OUTPUT"
           echo "scan=$(jq -c .scan <<< "$plan")" >> "$GITHUB_OUTPUT"
           echo "scan-enabled=$(jq -r .scan.enabled <<< "$plan")" >> "$GITHUB_OUTPUT"
+          echo "apps=$(jq -c '.apps // {}' <<< "$plan")" >> "$GITHUB_OUTPUT"
       # Drops each entry, and the scan, whose key an earlier run recorded as
       # passed; a scheduled run looks nothing up. A failed lookup fails the
       # step (README.md, "Per-check reuse").
@@ -535,12 +544,54 @@ jobs:
           gh issue create --repo "$REPO" --label scan --title "The scheduled scan failed" \
             --body "The scheduled scan failed: $RUN_URL. The run's summary lists the findings; later failures comment here."
 
+  app-ci:
+    # A repository of apps (apps: true): the cheap checks of its pull request.
+    needs: plan
+    if: >-
+      github.event_name == 'pull_request' && !github.event.pull_request.draft
+      && fromJSON(needs.plan.outputs.apps).enabled == true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/app-ci.yml
+    with:
+      catalog: ${{ fromJSON(needs.plan.outputs.apps).catalog }}
+      own-images: ${{ fromJSON(needs.plan.outputs.apps).own-images }}
+      runner: ${{ inputs.runner }}
+    secrets:
+      RENOVATE_APP_CLIENT_ID: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+      RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+
+  app-tests:
+    # The status goes on the pull request head, where app-tag reads it after the
+    # merge. A change of no app posts "no app in scope"; a fork holds no secret
+    # to post it with, so its change of no app skips the job.
+    needs: [plan, app-ci]
+    if: >-
+      needs.app-ci.outputs.apps != '[]'
+      || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/app-tests.yml
+    with:
+      runs-on: ${{ inputs.runner }}
+      ids: ${{ needs.app-ci.outputs.apps }}
+      sha: ${{ github.event.pull_request.head.sha }}
+      ref: ${{ github.head_ref }}
+      carry: ${{ needs.app-ci.outputs.carry }}
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      RENOVATE_APP_CLIENT_ID: ${{ secrets.RENOVATE_APP_CLIENT_ID }}
+      RENOVATE_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+
   gate:
-    # The required status: a draft, a plan that did not succeed, or a check or
-    # scan that ended other than success or skipped fails it. A reused entry
-    # leaves the matrix, and with none left check is skipped and passes, as
-    # does a reused scan.
-    needs: [plan, check, scan, scan-daily]
+    # The required status: a draft, a plan that did not succeed, or a check,
+    # scan or app job that ended other than success or skipped fails it. A
+    # reused entry leaves the matrix, and with none left check is skipped and
+    # passes, as does a reused scan. app-tests passes only with the verdict
+    # success: a run whose verdict is a retry in flight is run again.
+    needs: [plan, check, scan, scan-daily, app-ci, app-tests]
     if: ${{ !cancelled() }}
     runs-on: ${{ inputs.runner }}
     permissions:
@@ -553,6 +604,9 @@ jobs:
           CHECK: ${{ needs.check.result }}
           SCAN: ${{ needs.scan.result }}
           SCAN_DAILY: ${{ needs.scan-daily.result }}
+          APP_CI: ${{ needs.app-ci.result }}
+          APP_TESTS: ${{ needs.app-tests.result }}
+          APP_STATE: ${{ needs.app-tests.outputs.state }}
         run: |
           if [ "$DRAFT" = true ]; then
             echo "::error::a draft pull request does not pass the gate; mark it ready for review"
@@ -563,7 +617,11 @@ jobs:
             exit 1
           fi
           status=0
-          for job in "checks: $CHECK" "scan: $SCAN" "scan-daily: $SCAN_DAILY"; do
+          if [ "$APP_TESTS" = success ] && [ "$APP_STATE" != success ]; then
+            echo "::error::app-tests has no pass (verdict: $APP_STATE); once its retry ends, re-run all jobs"
+            status=1
+          fi
+          for job in "checks: $CHECK" "scan: $SCAN" "scan-daily: $SCAN_DAILY" "app-ci: $APP_CI" "app-tests: $APP_TESTS"; do
             case "${job#*: }" in
               success | skipped) echo "$job" ;;
               *)
