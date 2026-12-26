@@ -228,6 +228,20 @@ function scanEntry(value, locked, repo) {
   };
 }
 
+// The settings of the app jobs of a repository of apps (apps: true): the
+// catalog holds the catalog tools itself, any other repository reads them from
+// catenahq/catena-templates, and the images the caller builds are the
+// repositories of scan.own-images, without tag or digest.
+function appsEntry(scan, locked, repo) {
+  const catalog = repo === "catena-templates";
+  if (!catalog && locked !== null && !locked.has(`${OWNER}/catena-templates`)) {
+    fail(`apps: ${OWNER}/catena-templates has no line in .github/catenahq.lock`);
+  }
+  const own = scan["own-images"].split(" ").filter(Boolean)
+    .map((ref) => ref.replace(/@.*$/, "").replace(/:[^/:]*$/, ""));
+  return { enabled: true, catalog, "own-images": own.join(",") };
+}
+
 // The plan of checks.yml (text), given the lock (text, or null when the caller
 // has no lock file: no sibling needs a line), the secret names pr.yml declares,
 // the default runner label and the caller's repository name: the matrix include
@@ -236,7 +250,8 @@ function scanEntry(value, locked, repo) {
 export function buildMatrix({ checks, lock, secrets, runner, repo }) {
   if (typeof runner !== "string" || runner === "") fail("--runner needs a runner label");
   if (typeof repo !== "string" || !REPO_NAME.test(repo)) fail("--repo needs the caller's repository name");
-  const doc = keysOf(".github/checks.yml", parse(checks) ?? {}, ["gates", "checks", "scan"]);
+  const doc = keysOf(".github/checks.yml", parse(checks) ?? {}, ["gates", "checks", "scan", "apps"]);
+  if (doc.apps !== undefined && typeof doc.apps !== "boolean") fail("apps must be true or false");
   const locked = lock === null ? null : lockedRepos(lock);
   const include = [];
   if (doc.gates !== undefined) include.push(gatesEntry(doc.gates, locked, runner, repo));
@@ -247,7 +262,8 @@ export function buildMatrix({ checks, lock, secrets, runner, repo }) {
     }
   }
   if (include.length === 0) fail(".github/checks.yml names no gates and no check");
-  return { include, scan: scanEntry(doc.scan, locked, repo) };
+  const scan = scanEntry(doc.scan, locked, repo);
+  return { include, scan, ...(doc.apps === true ? { apps: appsEntry(scan, locked, repo) } : {}) };
 }
 
 function main(argv) {

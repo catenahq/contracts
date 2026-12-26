@@ -46,7 +46,10 @@ writeFileSync(
 const fs = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const args = process.argv.slice(2);
-if (args[0] !== "ls-remote") process.exit(spawnSync(process.env.REAL_GIT, args, { stdio: "inherit" }).status ?? 1);
+// REAL_GIT may be a wrapper that looks git up on PATH: without this folder
+// there, it cannot find this stub and call it again.
+const path = process.env.PATH.split(":").filter((d) => d !== __dirname).join(":");
+if (args[0] !== "ls-remote") process.exit(spawnSync(process.env.REAL_GIT, args, { stdio: "inherit", env: { ...process.env, PATH: path } }).status ?? 1);
 const state = JSON.parse(fs.readFileSync(process.env.STUB_STATE, "utf-8"));
 const header = process.env.GIT_CONFIG_VALUE_0 || "";
 const auth = header ? Buffer.from(header.replace(/^AUTHORIZATION: basic /, ""), "base64").toString().replace(/^x-access-token:/, "") : "none";
