@@ -100,6 +100,13 @@ try {
   r = run();
   assert.equal(r.status, 0, r.out);
 
+  // The release branch is a branch name too.
+  put("scripts/x.sh", `git rev-parse ${"origin/"}${"release"}\n`);
+  r = run();
+  assert.equal(r.status, 1, r.out);
+  assert.ok(r.out.includes("scripts/x.sh:1") && r.out.includes("a compared ref"), r.out);
+  git("rm", "-q", "-f", "scripts/x.sh");
+
   // A workflow trigger may name a branch.
   put(".github/workflows/ci.yml", "on:\n  push:\n    branches: [main]\n");
   r = run();
