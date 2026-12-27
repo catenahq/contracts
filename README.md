@@ -96,46 +96,6 @@ CSS:
 @import "@catenahq/contracts/brand/tokens/all.css";
 ```
 
-## Changes fail only on new failures
-
-`.github/actions/new-failures-only` runs a gate command so that a change is
-judged on what it introduces. The base commit is the `base` input; else, on a
-pull request, the first parent of the merge commit checked out at `repo-path`
-(the current tip of the base branch, read from the raw commit so a 1-deep
-clone works); else, when the checkout is not that merge commit, the event's
-`base.sha`, which can be an older commit of the base branch. With none (a push
-without `base`) the command runs and
-its exit status is the verdict: the absolute gate. With a base the command
-runs at the head and passes if it passes. If it fails, the action fetches the
-base commit (depth 1), checks it
-out detached in `repo-path`, runs the command again, and checks the head
-back out. The job then fails only when the head output has a failure line the
-base output lacks. New lines print as `::error::`, lines the base carries as
-`::warning::`, and a summary line gives the counts. Untracked files in
-`repo-path` are removed before each checkout; nested repositories (sibling
-checkouts) and ignored files stay.
-
-| Input | Meaning |
-| --- | --- |
-| `run` | Required. The gate command (multi-line allowed), run with `bash -eo pipefail`; output is shown live. |
-| `working-directory` | Where `run` runs. Default `.`. |
-| `repo-path` | Required. The checkout that moves to the base commit. |
-| `failure-lines` | Extended regex. Each matched part of an output line is one failure's identity, so a regex that stops before a timing or a line number keeps identities stable between runs. Empty (or no match in the head output): the exit status alone, and a failing base passes the pull request. |
-| `base` | The commit the change is judged from. Empty: on a pull request, the first parent of the merge commit checked out at `repo-path`, else the event's base commit; any other event keeps the absolute gate. |
-| `token` | Fetches the base commit (default `github.token`; sent as an http extraheader on that one fetch). |
-
-```yaml
-      - uses: catenahq/contracts/.github/actions/new-failures-only@main
-        with:
-          working-directory: catena-admin
-          repo-path: catena-admin
-          failure-lines: '^--- FAIL: [^ ]+|^FAIL[[:space:]]+[^[:space:]]+'
-          run: go test ./...
-```
-
-`scripts/new-failures-only.test.mjs` drives the action's script
-(`new-failures-only.sh`) over a scratch repository.
-
 ## Shared PR workflow
 
 `.github/workflows/pr.yml` is the reusable workflow a repository's CI calls. The

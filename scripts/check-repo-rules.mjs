@@ -69,7 +69,7 @@ for (const file of files.filter((f) => RUNTIME_FILES.includes(f) || RUNTIME_DIRS
   problems.push(`${file} is tracked aidevops runtime state, which no branch may hold; untrack it (git rm --cached)`);
 }
 
-const BRANCH = "(?:main|master|dev|develop)";
+const BRANCH = "(?:main|master|dev|develop|release)";
 // What runs: workflows, actions and scripts. Docs that show a command are
 // examples; tests exercise refs on purpose.
 const RUNS = /^\.github\/.*\.ya?ml$|(^|\/)action\.ya?ml$|\.(sh|bash|py|mjs|cjs|js|ts)$|(^|\/)Makefile$/;
@@ -84,6 +84,10 @@ const BRANCH_RULES = [
 
 // Release channels: <repo> -> [path pattern, why].
 const BRANCH_ALLOW = {
+  "catena-ce": [
+    [/^\.github\/workflows\/publish-installer\.yml$/,
+      "the installer publishes only release tags on the release branch"],
+  ],
   "catena-templates": [
     [/^(sources\/[^/]+\.json|catalog\.json|templates\.json)$/,
       "catalog descriptions link the blueprint READMEs on main, the channel hosts read"],
