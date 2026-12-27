@@ -29,6 +29,7 @@ const GATE_KEYS = ["core-app-names", "duplication"];
 const SCAN_KEYS = ["profile", "own-images", "image-inputs", "siblings", "tools"];
 // The profiles scanctl run takes.
 const SCAN_PROFILES = ["full", "sellable"];
+const APPS_KEYS = ["own-images"];
 const SIBLING_KEYS = ["fetch-depth", "token"];
 const TOOL_KEYS = ["node", "uv", "go", "staticcheck"];
 const TIMEOUT_DEFAULT = 20;
@@ -228,16 +229,22 @@ function scanEntry(value, locked, repo) {
   };
 }
 
-// The settings of the app jobs of a repository of apps (apps: true): the
-// catalog holds the catalog tools itself, any other repository reads them from
-// catenahq/catena-templates, and the images the caller builds are the
-// repositories of scan.own-images, without tag or digest.
-function appsEntry(scan, locked, repo) {
+// The settings of the app jobs of a repository of apps (apps: true, or a
+// mapping): the catalog holds the catalog tools itself, any other repository
+// reads them from catenahq/catena-templates, and its own images are the
+// repositories of scan.own-images, which the scan builds, and of
+// apps.own-images, which it does not, without tag or digest.
+function appsEntry(value, scan, locked, repo) {
+  const a = value === true ? {} : keysOf("apps", value, APPS_KEYS);
+  const unbuilt = a["own-images"] ?? [];
+  if (!Array.isArray(unbuilt) || unbuilt.some((r) => typeof r !== "string" || !/^[^\s,]+$/.test(r))) {
+    fail("apps.own-images must be a list of image refs");
+  }
   const catalog = repo === "catena-templates";
   if (!catalog && locked !== null && !locked.has(`${OWNER}/catena-templates`)) {
     fail(`apps: ${OWNER}/catena-templates has no line in .github/catenahq.lock`);
   }
-  const own = scan["own-images"].split(" ").filter(Boolean)
+  const own = [...scan["own-images"].split(" ").filter(Boolean), ...unbuilt]
     .map((ref) => ref.replace(/@.*$/, "").replace(/:[^/:]*$/, ""));
   return { enabled: true, catalog, "own-images": own.join(",") };
 }
@@ -251,7 +258,9 @@ export function buildMatrix({ checks, lock, secrets, runner, repo }) {
   if (typeof runner !== "string" || runner === "") fail("--runner needs a runner label");
   if (typeof repo !== "string" || !REPO_NAME.test(repo)) fail("--repo needs the caller's repository name");
   const doc = keysOf(".github/checks.yml", parse(checks) ?? {}, ["gates", "checks", "scan", "apps"]);
-  if (doc.apps !== undefined && typeof doc.apps !== "boolean") fail("apps must be true or false");
+  if (doc.apps !== undefined && typeof doc.apps !== "boolean" && !isMap(doc.apps)) {
+    fail("apps must be true, false or a mapping");
+  }
   const locked = lock === null ? null : lockedRepos(lock);
   const include = [];
   if (doc.gates !== undefined) include.push(gatesEntry(doc.gates, locked, runner, repo));
@@ -263,7 +272,7 @@ export function buildMatrix({ checks, lock, secrets, runner, repo }) {
   }
   if (include.length === 0) fail(".github/checks.yml names no gates and no check");
   const scan = scanEntry(doc.scan, locked, repo);
-  return { include, scan, ...(doc.apps === true ? { apps: appsEntry(scan, locked, repo) } : {}) };
+  return { include, scan, ...(doc.apps ? { apps: appsEntry(doc.apps, scan, locked, repo) } : {}) };
 }
 
 function main(argv) {

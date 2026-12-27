@@ -203,6 +203,13 @@ scan:                        # absent: no scan
 apps: true                   # a repository of apps: app-ci, then app-tests
 ```
 
+A repository of apps with images of its own that it does not build writes
+`apps` as a mapping: `apps: {own-images: [ghcr.io/<owner>/<image>]}`.
+What this file says of `apps: true` holds for the mapping too. The
+provenance step of `app-ci` passes these images, as it does those of
+`scan.own-images`; `ci/run image` does not build them and the scan gets no
+`--own-image` for them.
+
 A sibling is one of `catena-admin`, `catena-ce`, `catena-templates`,
 `contracts`, `docs` and `ops`, and needs a line in the caller's lock when the
 caller has one; `gates` needs the contracts line then. A check sibling's `token` is `CATENA_EE_READ_TOKEN`
@@ -226,10 +233,10 @@ depth, `bundle` for one with a `token`, or empty when the check does not use
 it. `go-file` is the go.mod setup-go reads, `ws/<repo>/go.mod` for `go.mod`
 and `ws/<sibling>/go.mod` for `<sibling>/go.mod`, empty for an exact version.
 `scan` carries every key too, with `enabled` false when checks.yml has none,
-and `own-images` joined by spaces. With `apps: true` the line also holds
+and `own-images` joined by spaces. With `apps` true or a mapping the line also holds
 `apps`: `{"enabled": true, "catalog": <bool>, "own-images": "<a,b>"}`, where
 `catalog` is true for `--repo catena-templates` and `own-images` holds the
-repositories of `scan.own-images`, without tag or digest; a repository other
+repositories of `scan.own-images` and `apps.own-images`, without tag or digest; a repository other
 than the catalog needs the catena-templates line in its lock:
 
 ```json
