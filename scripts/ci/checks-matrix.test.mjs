@@ -287,7 +287,22 @@ assert.deepEqual(matrix("ci-runner", {
   checks: "gates: {}\napps: true\nscan: {own-images: ['ghcr.io/o/a:ci', 'host:5000/b'], image-inputs: [Dockerfile]}\n",
   lock: null,
 }).apps, { enabled: true, catalog: false, "own-images": "ghcr.io/o/a,host:5000/b" });
-refuses(ci("gates: {}\napps: yes\n"), "apps must be true or false");
+// apps.own-images joins them, and leaves the scan nothing to build.
+{
+  const plan = matrix("ci-runner", { checks: "gates: {}\napps: {own-images: ['ghcr.io/o/c:1@sha256:ab', 'host:5000/d']}\n", lock: null });
+  assert.deepEqual(plan.apps, { enabled: true, catalog: false, "own-images": "ghcr.io/o/c,host:5000/d" });
+  assert.equal(plan.scan["own-images"], "");
+}
+assert.equal(matrix("ci-runner", {
+  checks: "gates: {}\napps: {own-images: [ghcr.io/o/c]}\nscan: {own-images: ['ghcr.io/o/a:ci'], image-inputs: [Dockerfile]}\n",
+  lock: null,
+}).apps["own-images"], "ghcr.io/o/a,ghcr.io/o/c");
+refuses(ci("gates: {}\napps: yes\n"), "apps must be true, false or a mapping");
+refuses(ci("gates: {}\napps: [ghcr.io/o/c]\n"), "apps must be true, false or a mapping");
+refuses(ci("gates: {}\napps: {images: []}\n"), "apps: unknown key 'images'");
+for (const refs of ["ghcr.io/o/c", "[1]", "['a b']", "['a,b']"]) {
+  refuses(ci(`gates: {}\napps: {own-images: ${refs}}\n`), "apps.own-images must be a list of image refs");
+}
 refuses(ci("gates: {}\napps: true\n"), "apps: catenahq/catena-templates has no line in .github/catenahq.lock");
 
 // The command reads the files of the current directory and prints one line of JSON.

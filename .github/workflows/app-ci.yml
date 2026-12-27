@@ -15,8 +15,8 @@ name: app-ci
 # catalog, catena-templates), else from catena-templates at the commit the
 # caller's .github/catenahq.lock pins, into .tools; TEMPLATES_ROOT then names the
 # caller's tree. scanctl is installed at the commit contracts' lock pins.
-# `own-images` lists the image repositories the caller builds, which the
-# provenance step passes; the catalog also builds one for each folder of images/.
+# `own-images` lists the caller's own image repositories, which the provenance
+# step passes; the catalog also builds one for each folder of images/.
 #
 # The heavy steps of `app` (image pulls, provenance, scanctl, ClamAV) judge the
 # runtime, and run when `build/versions.py classes` says the change touches it:
@@ -32,7 +32,7 @@ on:
         type: boolean
         required: true
       own-images:
-        description: comma-separated image repositories (no tag) the caller builds itself
+        description: comma-separated image repositories (no tag) of the caller's own
         type: string
         default: ''
       runner:
