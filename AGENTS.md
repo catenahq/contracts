@@ -57,7 +57,7 @@ a sibling's branch on its own.
 | `scripts/ci/app-tests-release.mjs` | The release check of `app-tests.yml`: the newest release is at or above the app's `requires_catena`. |
 | `app_tests/` | The Python of the `verdict` job, standard library only: `combine.py` makes one verdict out of the apps' results or a carried pass, `report_failure.py` opens, updates and closes the app issues. Its unit tests are in `tests/`; `pyproject.toml` and `uv.lock` make the uv project it runs in. |
 | `.github/workflows/apps-renovate.yml` | The reusable workflow that runs self-hosted Renovate for an app repository, with the caller's GitHub App token, Docker Hub credentials and the post-upgrade commands it allows (README.md, "App update workflow"). |
-| `renovate/apps.json` | The Renovate preset an app repository extends: the docker-compose manager on each `services.yml`, the generated compose ignored, no release age, no automerge. |
+| `renovate/apps.json` | The Renovate preset an app repository extends: the docker-compose manager on each `services.yml`, the generated compose ignored, a 3-day release age (none outside Docker Hub, which gives no date), no automerge. |
 | `.github/actions/scan/` | The steps of the `scan` and `scan-daily` jobs: the caller and its scan siblings, scanctl, the own-image build when an image input changed or on a schedule, `scanctl run`, the SARIF upload, the artifact and the pull request comment (README.md, "Scan"). |
 | `.github/actions/scanctl/` | Builds scanctl with `go build` at a commit, or from `ws/scanctl` in catenahq/scanctl. |
 | `.github/catenahq.lock` | The scanctl commit the scan builds, `catenahq/scanctl <sha> # main`. |
