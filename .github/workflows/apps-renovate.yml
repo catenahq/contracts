@@ -66,6 +66,8 @@ jobs:
           permission-statuses: write
           permission-workflows: write
       # An empty secret would reach Renovate as an empty credential, so each is exported only when set.
+      # The variable names carry the host (docker.io): Renovate sends a login without a host to every
+      # registry, and ghcr.io answers an unknown login with 403.
       - name: Docker Hub credentials
         env:
           DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
@@ -73,8 +75,8 @@ jobs:
         run: |
           if [ -n "$DOCKER_USERNAME" ] && [ -n "$DOCKER_PASSWORD" ]; then
             {
-              echo "DOCKER_USERNAME=$DOCKER_USERNAME"
-              echo "DOCKER_PASSWORD=$DOCKER_PASSWORD"
+              echo "DOCKER_DOCKER_IO_USERNAME=$DOCKER_USERNAME"
+              echo "DOCKER_DOCKER_IO_PASSWORD=$DOCKER_PASSWORD"
             } >> "$GITHUB_ENV"
           else
             echo "No Docker Hub credentials: image tags are listed anonymously."
@@ -83,8 +85,8 @@ jobs:
         uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
         with:
           additional-env-list: |
-            DOCKER_USERNAME
-            DOCKER_PASSWORD
+            DOCKER_DOCKER_IO_USERNAME
+            DOCKER_DOCKER_IO_PASSWORD
         env:
           RENOVATE_TOKEN: ${{ steps.app-token.outputs.token }}
           RENOVATE_PLATFORM: github

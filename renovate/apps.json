@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Image pins of an app catalog: the docker-compose manager reads each app's services.yml, one pull request per app (the group of the generated rules), nothing merges itself and no release waits for an age.",
+  "description": "Image pins of an app catalog: the docker-compose manager reads each app's services.yml, one pull request per app (the group of the generated rules), nothing merges itself and a release waits 3 days before its pull request opens.",
   "automerge": false,
   "separateMultipleMajor": true,
   "prHourlyLimit": 10,
@@ -13,5 +13,26 @@
     "**/node_modules/**",
     "**/bower_components/**",
     "blueprints/*/docker-compose.yml"
+  ],
+  "packageRules": [
+    {
+      "description": "An app image waits 3 days after its release. The branch and the pull request open together once the wait is over: the checks of an app repository run on pull requests, so a branch without one never gets a status.",
+      "matchManagers": ["docker-compose"],
+      "minimumReleaseAge": "3 days",
+      "internalChecksFilter": "strict",
+      "prCreation": "immediate"
+    },
+    {
+      "description": "Only Docker Hub gives Renovate a release date. An image of another registry has none to wait on, so its pull request opens at once.",
+      "matchManagers": ["docker-compose"],
+      "matchPackageNames": ["/^[^/]+\\.[^/]+\\//", "!/^([^/]+\\.)?docker\\.io\\//"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "A digest of an unchanged tag may have no release date.",
+      "matchManagers": ["docker-compose"],
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    }
   ]
 }

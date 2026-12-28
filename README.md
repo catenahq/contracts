@@ -572,16 +572,17 @@ run as `postUpgradeTasks`; its default is `uv run --locked build/render.py` and
 `uv run --locked build/renovate_rules.py`, the catena-templates render. The secrets
 `RENOVATE_APP_CLIENT_ID` and `RENOVATE_APP_PRIVATE_KEY` mint the GitHub App token that pushes
 branches and opens pull requests, scoped to the caller's repository; `DOCKER_USERNAME` and
-`DOCKER_PASSWORD` are optional and log Renovate in to Docker Hub for the tag lists. One run
-per caller repository at a time; a queued run waits and a running one is never cancelled.
+`DOCKER_PASSWORD` are optional and log Renovate in to Docker Hub, and to no other registry,
+for the tag lists. One run per caller repository at a time; a queued run waits and a running one is never cancelled.
 
 The caller's `renovate.json` extends the preset `renovate/apps.json`
 (`github>catenahq/contracts//renovate/apps`) and names its own `postUpgradeTasks`, with
 `installTools` for the tools the commands need. The preset reads each
 `blueprints/*/services.yml` with the docker-compose manager, ignores the generated
-`blueprints/*/docker-compose.yml`, sets no release age, merges nothing, opens a pull request
-per major version, and allows 10 new pull requests an hour and 40 open at once. The branch of
-an app is the group its generated rules name (`groupName` is the app id).
+`blueprints/*/docker-compose.yml`, merges nothing, opens a pull request per major version,
+and allows 10 new pull requests an hour and 40 open at once. A release waits 3 days before its
+pull request opens; an image outside Docker Hub has no release date in Renovate, so its pull
+request opens at once. The branch of an app is the group its generated rules name (`groupName` is the app id).
 
 ## CODEOWNERS
 
