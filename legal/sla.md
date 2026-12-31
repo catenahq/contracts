@@ -1,7 +1,7 @@
 # Service Level Agreement (Schedule A)
 
-**Version:** 1.2
-**Last reviewed:** 2026-11-15
+**Version:** 1.3
+**Last reviewed:** 2026-12-04
 
 > Schedule A to the [Master Services Agreement](master-agreement.md).
 > Single SLA for Catena Business; Community and Catena Pro receive a
@@ -132,7 +132,22 @@ the Operator's helpdesk. The report is generated from the Suite's own
 monitoring (the uptime check and the alerts of the Client's server) and is
 provided as a PDF or CSV.
 
-## 9. Out-of-scope
+## 9. Included assistance
+
+Catena Business includes:
+
+- **Installation assistance:** the Operator helps the Client install
+  Catena on the Client's server and complete its first-run setup, once
+  per Order Form.
+- **Application assistance:** up to two (2) hours per calendar month
+  of help configuring and using the applications installed on the
+  Suite, requested through the helpdesk and counted in 15-minute
+  increments. Unused time does not carry over to a later month.
+
+Assistance beyond these amounts, and any assistance for Community or
+Catena Pro, is billed per Master Agreement section 3.3.
+
+## 10. Out-of-scope
 
 This SLA does not cover:
 
