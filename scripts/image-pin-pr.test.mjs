@@ -21,6 +21,7 @@ echo "$*" >> "$GH_STUB_LOG"
 case "$*" in
   "pr list"*) echo "$GH_STUB_PR" ;;
   "api repos/"*"--jq .default_branch") echo "$GH_STUB_DEFAULT" ;;
+  "pr create"*) echo "https://github.com/o/templates/pull/8" ;;
 esac
 `,
 );
@@ -119,6 +120,7 @@ try {
       "pr list --repo o/templates --head image-pin/reports --state open --json number --jq .[0].number // empty",
       "api repos/o/templates --jq .default_branch",
       "pr create --repo o/templates --base trunk --head image-pin/reports --title chore(reports): pin v0.13.0 --body the body",
+      "pr merge https://github.com/o/templates/pull/8 --auto --squash",
     ]);
   }
 
@@ -144,8 +146,9 @@ try {
     const { r, calls, branch } = run({ version: "v0.13.0", pr: "7" });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(branch, true);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.equal(calls[1], "api -X PATCH repos/o/templates/pulls/7 -f title=chore(reports): pin v0.13.0 -f body=the body");
+    assert.equal(calls[2], "pr merge https://github.com/o/templates/pull/7 --auto --squash");
     assert.ok(!calls.some((c) => c.startsWith("pr create")));
     assert.match(r.stdout, /updated https:\/\/github\.com\/o\/templates\/pull\/7/);
   }

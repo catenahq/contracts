@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Moves the pin of an image to a version in the named files of a templates
 # repository, pushes the branch image-pin/<app> and opens the pull request, or
-# updates the open one. A malformed version is refused; a repository that already
-# pins the version, or a newer one, is left alone.
+# updates the open one. GitHub merges it once the checks its branch rule requires
+# pass. A malformed version is refused; a repository that already pins the
+# version, or a newer one, is left alone.
 #
 # Input (environment):
 #   GH_TOKEN         token for the clone, the push and the pull request calls
@@ -87,8 +88,11 @@ retry git push --force origin "$branch"
 number="$(gh pr list --repo "$repo" --head "$branch" --state open --json number --jq '.[0].number // empty')"
 if [ -n "$number" ]; then
   gh api -X PATCH "repos/$repo/pulls/$number" -f "title=$title" -f "body=$IPP_BODY" > /dev/null
-  echo "updated https://github.com/$repo/pull/$number"
+  pr="https://github.com/$repo/pull/$number"
+  echo "updated $pr"
 else
   base="$(gh api "repos/$repo" --jq .default_branch)"
-  gh pr create --repo "$repo" --base "$base" --head "$branch" --title "$title" --body "$IPP_BODY"
+  pr="$(gh pr create --repo "$repo" --base "$base" --head "$branch" --title "$title" --body "$IPP_BODY")"
+  echo "opened $pr"
 fi
+gh pr merge "$pr" --auto --squash

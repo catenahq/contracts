@@ -2,8 +2,8 @@ name: image-pin-pr
 description: >-
   Opens or updates the pull request that pins a new release of an app's own
   image in a templates repository. The pin moves in the named files on the
-  branch image-pin/<app>; a repository that already pins the version gets no
-  pull request.
+  branch image-pin/<app>, and GitHub merges the pull request once its required
+  checks pass; a repository that already pins the version gets no pull request.
 
 inputs:
   token:
