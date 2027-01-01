@@ -272,6 +272,11 @@ jobs:
         # with a fix, or a secret in an image, fails only when the change adds it.
         # A finding accepted in .scanctl/baseline.sarif (-baseline) does not fail
         # it either.
+        # trivy reads each image from its registry (TRIVY_IMAGE_SRC): the
+        # Docker daemon's export of a pulled image can lack a layer blob, and
+        # trivy then fails with "file blobs/sha256/... not found in tar".
+        env:
+          TRIVY_IMAGE_SRC: remote
         run: |
           set -euo pipefail
           shopt -s inherit_errexit

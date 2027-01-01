@@ -508,7 +508,8 @@ commit of the caller's lock). `app-ci` runs:
 - `changed apps`: the ids the change touches and still has;
 - `app (<id>)`: the app checker of the release the app requires, and, when the
   change touches the runtime, its images, provenance, scanctl (at the commit of
-  this repository's lock) and ClamAV;
+  this repository's lock, trivy reading each image from its registry) and
+  ClamAV;
 - `carried verdict`: for one app, the run that already passed the same change
   (`app_tests/carry.py`), read with a token of the caller's GitHub App.
 
